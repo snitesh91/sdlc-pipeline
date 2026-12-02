@@ -26,6 +26,9 @@ from .design_gates import design_doc_dir, design_phase_epic
 
 
 _NO_COMMITS_RE = re.compile(r"no commits between", re.IGNORECASE)
+# GitHub's 422 when the head branch is not on origin yet (never pushed).
+_NO_HEAD_RE = re.compile(r"field\W+head\W+code\W+invalid|head invalid|head ref must be a branch"
+                         r"|head sha can.t be blank", re.IGNORECASE)
 
 
 def _push_empty_commit(issue: int, repo_path: Optional[str], runner: Runner) -> dict:
@@ -160,7 +163,7 @@ def cmd_open_dev_pr(gh: GitHub, issue: int, title: str, body: str, summary: str,
         try:
             return gh.pr_create(base=base, head=branch, title=title, body=pr_body, draft=True)
         except GhError as e:
-            if _NO_COMMITS_RE.search(str(e)):
+            if _NO_COMMITS_RE.search(str(e)) or _NO_HEAD_RE.search(str(e)):
                 raise
             # The create may have landed with its response lost: adopt the PR it made.
             found = gh.pr_list_for_branch(branch)
@@ -180,11 +183,11 @@ def cmd_open_dev_pr(gh: GitHub, issue: int, title: str, body: str, summary: str,
     try:
         pr_number = create()
     except GhError as e:
-        if not _NO_COMMITS_RE.search(str(e)):
+        if not (_NO_COMMITS_RE.search(str(e)) or _NO_HEAD_RE.search(str(e))):
             raise
         if not allow_empty:
-            raise GhError(f"{branch} has no commits ahead of {base}, so GitHub "
-                          f"refuses the PR. A verify-only Task re-runs open-dev-pr with "
+            raise GhError(f"{branch} has no commits ahead of {base}, or is not on "
+                          f"origin, so GitHub refuses the PR. A verify-only Task re-runs open-dev-pr with "
                           f"--allow-empty (lands an empty commit first); otherwise commit and "
                           f"push the work, then re-run.\n{e}")
         extra["empty_commit"] = _push_empty_commit(issue, repo_path, runner)

@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from typing import Callable, Optional, Protocol, runtime_checkable
 
 from .config import (
-    EFFORT_FIELD_ID, EFFORT_OPTION_IDS, ISSUE_TYPE_IDS, PIPELINE, PIPELINE_STATUS_FIELD_ID,
+    CONFIG, EFFORT_FIELD_ID, EFFORT_OPTION_IDS, ISSUE_TYPE_IDS, PIPELINE, PIPELINE_STATUS_FIELD_ID,
     PIPELINE_STATUS_FIELD_NAMES, PIPELINE_STATUS_OPTION_IDS, PRIORITY_FIELD_ID,
     PRIORITY_OPTION_IDS, REPO, Runner, STAGE_FIELD_ID, STAGE_FIELD_NAMES, STAGE_OPTION_IDS,
     _NAME, _OWNER, _PF,
@@ -98,6 +98,17 @@ class WorkItemProvider(Protocol):
     def classify_unit(self, number: int) -> str:
         """"initiative", "epic", "task" or "other" for `number`."""
         ...
+
+
+def _name_required_checks(checks: list) -> list:
+    """Give a non-Actions check run (no `workflow`, e.g. Xcode Cloud) the workflow name of the
+    `requiredWorkflows` entry whose `check` key names it, so every gate matches it as one."""
+    by_check = {w["check"]: w["workflow"] for w in CONFIG.get("requiredWorkflows") or ()
+                if w.get("check")}
+    for c in checks:
+        if not c.get("workflow") and c.get("name") in by_check:
+            c["workflow"] = by_check[c["name"]]
+    return checks
 
 
 class GitHub:
@@ -322,7 +333,7 @@ class GitHub:
             if "no checks reported" in str(e):
                 return []
             raise
-        return json.loads(out)
+        return _name_required_checks(json.loads(out))
 
     def job_failed_log(self, job_id: int) -> str:
         """The failed steps' log of one Actions job (`gh run view --job --log-failed`)."""
@@ -1291,7 +1302,7 @@ class GitHubRest(GitHub):
                            "bucket": {"SUCCESS": "pass", "FAILURE": "fail",
                                       "ERROR": "fail"}.get(state, "pending"),
                            "link": st.get("target_url") or "", "workflow": ""})
-        return checks
+        return _name_required_checks(checks)
 
     def run_rerun_failed(self, run_id: int) -> None:
         self._api(f"repos/{self.repo}/actions/runs/{run_id}/rerun-failed-jobs", method="POST")

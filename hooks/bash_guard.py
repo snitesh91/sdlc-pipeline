@@ -12,8 +12,8 @@ import re
 import shlex
 import sys
 
-from _common import (REVIEW_CHILD, REVIEW_ROLES, emit, load_json, read_input, repo_config,
-                     review_child_role, run, run_states, sdlc_role)
+from _common import (REVIEW_CHILD, REVIEW_ROLES, emit, heartbeat, load_json, read_input,
+                     repo_config, review_child_role, run, run_states, sdlc_role)
 
 SDLC = 'python3 "$SDLC"'
 # Wrapper -> its options that consume the next word; `timeout` also takes a duration.
@@ -498,6 +498,7 @@ def main() -> int:
         return 0
     role = sdlc_role(data.get("agent_type")) or review_child_role(data)
     config = load_json(config_path)
+    heartbeat(config, str(data.get("session_id") or ""))
     if not role and not main_thread_guarded(config, str(data.get("session_id") or "")):
         # One line so an unguarded run is visible, never silent.
         print("sdlc guard: main thread unguarded -- no fresh run-state for this session "

@@ -145,6 +145,7 @@ them, and `python3 "$SDLC" show-config` prints the effective values.
 | `pipeline.epicClose.auto` | `false` | Whether the orchestrator closes a verified epic itself |
 | `pipeline.epicClose.prepare` | `""` | Shell command `prepare-epic-tree` runs in the epic worktree before the exploratory pass (e.g. a dependency install); reported as `prepare` |
 | `pipeline.epicClose.versionedFiles` | `[]` | `[{versionFile, versionPattern, textPaths}]`: when any `textPaths` glob's file differs between the base and the epic, `versionFile`'s version (regex, group 1 if any) must differ from the base's; `close-epic` refuses with `version_collisions` else |
+| `requiredWorkflows[].check` | — | A non-Actions check run's name (e.g. an Xcode Cloud check). A head check run with that name and no Actions workflow counts as this entry's `workflow`; set `attestable: false` when no local run can stand in |
 | `requiredWorkflows[].attestable` | `true` | `false`: only the workflow's check counts. `"cloud"`: an attestation counts only from a cloud session (no runner there; `references/cloud-mode.md`, "CI in a cloud run") |
 | `pipeline.issueDefaults.priority` / `.effort` | `Medium` / `Medium` | Priority / Effort `create-issue` sets when no flag or lld line names one |
 | `projectFields.issueTypeIds` | — | Native Issue Type ids; `create-issue` refuses a type missing here |

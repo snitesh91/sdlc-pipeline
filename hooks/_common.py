@@ -83,6 +83,32 @@ def run_states(config: dict, session_id: str, max_age: float = None) -> list:
     return [s for s in states if session_id and s.get("session_id") == session_id]
 
 
+HEARTBEAT_SECONDS = 600
+
+
+def heartbeat(config: dict, session_id: str) -> None:
+    """Re-stamp this session's live run-state files: a long stage writes no state, and the run
+    lock (`liveWindowMinutes` from the last write) must not lapse while the run still acts.
+    A file past the window (a released or dead run) is never revived."""
+    if not session_id:
+        return
+    try:
+        window = float(((config.get("pipeline") or {}).get("resume") or {})
+                       .get("liveWindowMinutes", 30)) * 60
+        root = runs_dir(config)
+        now = time.time()
+        for name in os.listdir(root):
+            path = os.path.join(root, name)
+            if not name.endswith(".json") or \
+                    not HEARTBEAT_SECONDS <= now - os.path.getmtime(path) < window:
+                continue
+            state = load_json(path)
+            if state.get("session_id") == session_id and not state.get("closed"):
+                os.utime(path)
+    except (OSError, TypeError, ValueError):
+        pass
+
+
 def plugin_root() -> str:
     return os.environ.get("CLAUDE_PLUGIN_ROOT") or os.path.dirname(
         os.path.dirname(os.path.abspath(__file__)))
