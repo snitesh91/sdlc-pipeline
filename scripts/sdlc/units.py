@@ -174,6 +174,12 @@ def is_bugs_epic(issue: dict) -> bool:
     return is_epic(issue) and BUGS_EPIC_MARKER in (issue.get("body") or "")
 
 
+def manual_check_waits_on(epic: dict, child: dict) -> bool:
+    """A Bugs Epic's local manual-check Task waits for the operator; it never holds the Epic
+    (or its Initiative) open."""
+    return is_bugs_epic(epic) and has_label(child, LABELS["manualCheck"])
+
+
 def bugs_epic_of_in(issues: dict, initiative: int) -> Optional[dict]:
     """The Initiative's open Bugs Epic (body marker), or None."""
     found = [i for i in issues.values() if i["state"] == "OPEN" and is_bugs_epic(i)

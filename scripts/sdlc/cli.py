@@ -37,6 +37,9 @@ from .design_gates import (
     cmd_merge_design_pr, cmd_merge_lld_doc, cmd_open_design_pr, cmd_sync_branch,
 )
 from .lld_tasks import cmd_add_blocked_by, cmd_create_lld_tasks, cmd_remove_blocked_by
+from .release import (
+    RELEASE_CHECKS, cmd_merge_release, cmd_record_release_check, cmd_release_step,
+)
 from .gates import (
     HUMAN_GATE_TOGGLES, cmd_auto_pass_gate, cmd_mark_feedback_addressed,
     cmd_mark_feedback_received, cmd_merge_gate, cmd_pass_gate, cmd_pause_for_epic_regate,
@@ -417,6 +420,31 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--repo-path", default=".", help="Any path inside the repository")
     p.set_defaults(func=lambda a: cmd_merge_design_pr(get_work_item_provider(), a.pr, a.issue,
                                                        a.repo_path))
+    p = sub.add_parser("release-step",
+                        help="A Release Epic's next move (references/releases.md)")
+    p.add_argument("epic", type=int)
+    p.add_argument("--repo-path", default=".", help="Any path inside the repository")
+    p.set_defaults(func=lambda a: cmd_release_step(get_work_item_provider(), a.epic,
+                                                    a.repo_path))
+    p = sub.add_parser("record-release-check",
+                        help="Record one release check outcome at a release-<n> SHA")
+    p.add_argument("epic", type=int)
+    p.add_argument("--check", required=True, choices=RELEASE_CHECKS)
+    p.add_argument("--outcome", required=True, choices=("pass", "fail"))
+    p.add_argument("--sha", required=True)
+    p.add_argument("--summary", default="")
+    p.add_argument("--override-reason", default=None, dest="override_reason",
+                    help="The operator's reason to ship past a failed check")
+    p.set_defaults(func=lambda a: cmd_record_release_check(
+        get_work_item_provider(), a.epic, a.check, a.outcome, a.sha, a.summary,
+        a.override_reason))
+    p = sub.add_parser("merge-release",
+                        help="Merge release-<n> into the release branch, back-merge, close")
+    p.add_argument("epic", type=int)
+    p.add_argument("--operator-confirmed", action="store_true", dest="operator_confirmed")
+    p.add_argument("--repo-path", default=".", help="Any path inside the repository")
+    p.set_defaults(func=lambda a: cmd_merge_release(get_work_item_provider(), a.epic,
+                                                     a.operator_confirmed, a.repo_path))
     p = sub.add_parser("add-blocked-by",
                         help="Add a native blockedBy edge (no other side effect)")
     p.add_argument("issue", type=int)

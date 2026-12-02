@@ -82,6 +82,8 @@ def _initiative_epic_step(gh: GitHub, all_issues: list, initiative: int,
     open, unblocked cut Epic not in `skip`; None when no Epic can run. First creates the
     Bugs Epic (`ensure_bugs_epic`), reported as `bugs_epic_created`."""
     created = ensure_bugs_epic(gh, all_issues, initiative)
+    from .release import ensure_bugs_epic_edges  # release imports units only
+    ensure_bugs_epic_edges(gh, all_issues, initiative, created)
     epics = sorted((i for i in all_issues if i["state"] == "OPEN" and is_epic(i)
                     and (i.get("parent") or {}).get("number") == initiative),
                    key=lambda i: i["number"])

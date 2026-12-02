@@ -6,10 +6,12 @@ import os
 import re
 from typing import Callable, Optional
 
-from .config import CONFIG, EPIC_BRANCH_PREFIX, EVIDENCE_CARRY_FORWARD_GLOBS, PIPELINE, issue_branch
+from .config import (
+    CONFIG, EPIC_BRANCH_PREFIX, EVIDENCE_CARRY_FORWARD_GLOBS, LABELS, PIPELINE, issue_branch,
+)
 from .github import GhError
 from .units import (
-    epic_base, epic_base_in, initiative_branch, is_epic_standing, is_initiative,
+    epic_base, epic_base_in, has_label, initiative_branch, is_epic_standing, is_initiative,
     resolve_initiative_profile,
 )
 
@@ -192,6 +194,8 @@ def integration_base_in(issues: dict, issue: int) -> str:
                 and resolve_initiative_profile(parent_entry)["branch"]):
             return initiative_branch(parent_number)
         return "main"
+    if parent_entry is not None and has_label(parent_entry, LABELS["release"]):
+        return f"release-{parent_number}"  # a Release Epic's fix Tasks
     return epic_branch(parent_number)
 
 

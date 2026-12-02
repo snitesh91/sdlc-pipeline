@@ -123,7 +123,10 @@ with open(os.path.join(PLUGIN_ROOT, "hooks", "model_policy.json")) as _f:
 _PIPELINE_DEFAULTS = {
     # `retro`: an issue carrying it (the retro backlog) is never pipeline work.
     "labels": {"standing": "epic:standing", "legacy": "epic:legacy",
-               "architected": "epic:architected", "gate": "sdlc:gate", "retro": "sdlc:retro"},
+               "architected": "epic:architected", "gate": "sdlc:gate", "retro": "sdlc:retro",
+               # Release Epic (references/releases.md) and its Tasks.
+               "release": "release", "releaseShipNow": "release:ship-now",
+               "beforeMerge": "release:before-merge", "manualCheck": "manual-check"},
     # `initiativePrefix`: an Initiative's branch (its Epics integrate there, not into `main`)
     # unless an `initiativeProfiles` entry sets `branch: false`.
     "branches": {"issuePrefix": "issue-", "epicPrefix": "epic-",

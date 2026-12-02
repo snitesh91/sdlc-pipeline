@@ -8,7 +8,7 @@ from .config import PIPELINE, Runner, all_doc_roots, issue_branch
 from .github import GhError, GitHub, _default_runner, _utc_now_marker
 from .units import (
     epic_base, initiative_branch, initiative_branch_possible, initiative_of_in, is_epic,
-    is_initiative,
+    is_initiative, manual_check_waits_on,
     resolve_initiative_profile, resolve_profile,
 )
 from .evidence import (
@@ -438,7 +438,8 @@ def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
         return _finish_epic_close(gh, epic, detail, merged_prs[0]["number"], children,
                                   all_issues, repo_path, runner, {"recovered": True, **target},
                                   base=base)
-    open_children = [c["number"] for c in children if c["state"] != "CLOSED"]
+    open_children = [c["number"] for c in children if c["state"] != "CLOSED"
+                     and not manual_check_waits_on(detail, c)]
     if open_children:
         return {"epic": epic, "merged": False, "open_children": open_children,
                 "reason": f"{len(open_children)} child issue(s) still open: "
