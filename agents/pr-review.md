@@ -27,7 +27,7 @@ The rules every review role shares (no quota, citations, read-only, same-class r
 
 Do this pass before you read the spec, the PR description, the handoff or any attestation.
 
-- **`Agent` tool available** (the SubagentStart context says so): dispatch one `general-purpose` child whose prompt starts `AXIS: blind`. Give it the diff command, the worktree path and this brief only. Never give it the spec, PR text or handoff.
+- **`Agent` tool available** (check your own tool list): dispatch one `general-purpose` child whose prompt starts `AXIS: blind`. Give it the diff command, the worktree path and this brief only. Never give it the spec, PR text or handoff.
 - **No `Agent` tool:** do the pass yourself and write its candidates to `.sdlc-scratch/review-<n>/blind.md` before Step 3. Over the fan-out bar, hand back instead, with `blind` among the axes (`review-fanout.md`, "The orchestrator fans out for you").
 
 Brief: find real bugs, security holes, data-integrity and concurrency defects, missing error handling and comment-discipline breaches. Ask what breaks in production and what is silently missing. Cite `file:line` per candidate.

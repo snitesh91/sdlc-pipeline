@@ -336,7 +336,8 @@ Initiative when it has none.
 **Fix now or defer, for every bug an Epic finds in its own code** (development, review, test
 Tasks, the exploratory pass). Decide it yourself; never ask the operator:
 - **Fix now** (a `Bug` child of this Epic, closing waits for it) when the bug blocks one of
-  the Epic's own Tasks, its close, or one of its acceptance criteria, or is Blocker/Critical.
+  the Epic's own Tasks, its close, or one of its acceptance criteria, or is Blocker/Critical,
+  or is small (about one Task or less) and inside the Epic's area.
 - **Defer** (`--defer`) otherwise, when the Epic has an open Initiative.
 
 **A standing Epic closes, and gets this verification, only under an Initiative** ("The epic
