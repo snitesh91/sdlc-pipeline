@@ -134,7 +134,8 @@ A cloud session never uses the repo's runners. Set `attestable: "cloud"` on a su
 a base with such a suite: the epic → `main` (or `initiative-*`) PR, a `land-epic` PR and a
 parentless issue's PR into `main`. Task PRs into `epic-<n>` run no full suites.
 
-`close-epic` and `open-dev-pr` put `<!-- sdlc:ci-local -->` on the PR body's last line and add
+`close-epic` and `open-dev-pr` put `<!-- sdlc:ci-local -->` on the PR body's last line (never on
+a PR into a guarded `pipeline.releaseBranch`: that PR runs the repo's own CI) and add
 the label `ci:local` for visibility (`open-dev-pr` returns `ci_local: true`). The proxy then
 appends its footer, so the repo's PR jobs skip when the body ends with the marker **or**
 contains the marker directly followed by the footer's opening
@@ -146,13 +147,15 @@ contains the marker directly followed by the footer's opening
 
 1. Before the second `close-epic` call, wait until no dev lane is in flight (full IT next to
    dev lanes exhausts the VM).
-2. In the epic worktree, run the repo's pre-PR command with its full integration scope
+2. In the epic worktree, run the epic PR's level command (`check-level --head epic-<n> --base
+   <base>`). With no level, run the repo's pre-PR command with its full integration scope
    (`pipeline.prePr.command` and the repo's IT flag).
 3. `record-local-ci --pr <pr> --suite <suite> --sha <head>` for each suite that passed, then
    call `close-epic` again.
 
 **Task PR with `ci_local`:** after `pr-review` records clean and before `merge-pr`, in the
-unit's worktree at the final head, run the pre-PR command with the IT flag, then
+unit's worktree at the final head, run the PR's level command (`pr-checks <pr>` →
+`check_level`; with no level, the pre-PR command with the IT flag), then
 `record-local-ci` each suite `pr-checks <pr>` lists as `missing`. Run one such IT at a time
 (the serial merge train); a failure is rework, as a failing check would be.
 

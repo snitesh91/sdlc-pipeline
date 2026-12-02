@@ -15,9 +15,14 @@ run or a test-scope judgement; the orchestrator reads it before a `development` 
   `bases: ["main", "initiative-*"]` and `attestable: false`. Without `bases`, each Task PR into
   `epic-<n>` seems to owe the suite (`transition` holds, `suites.needed` asks): fix the config,
   never run the suite. Without `attestable: false`, wait for the PR's check instead.
+- **Test levels (`pipeline.checks`).** The PR's head kind and base pick a level and its command
+  (`check-level --head <head> --base <base>`; `pr-checks` reports it as `check_level`). Run that
+  command, never more, wherever this file says "the pre-PR command". An empty command means unit
+  tests of the changed files only. No matching rule: the rules below apply unchanged.
 - **A Task into `epic-<n>` runs no integration suite.** `development` runs unit tests for its
-  changed files only, and the configured pre-PR command once, on the final round, scoped to
-  `origin/epic-<n>`, with no integration option. The full suites run once, at epic close.
+  changed files only, and, when no level applies, the configured pre-PR command once, on the
+  final round, scoped to `origin/epic-<n>`, with no integration option. The full suites run
+  once, at epic close.
 - **Two exceptions. Each runs only the specs concerned, never the whole suite (unless the
   repo's `AGENTS.md` requires it, below):**
   1. The brief says `Integration tests: mandatory`. The orchestrator adds this line for a

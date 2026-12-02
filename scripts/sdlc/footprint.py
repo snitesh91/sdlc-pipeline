@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Optional
 
-from .config import EPIC_BRANCH_PREFIX, Runner, all_doc_roots, issue_branch
+from .config import EPIC_BRANCH_PREFIX, Runner, all_doc_roots, base_branch, issue_branch
 from .github import GhError, WorkItemProvider, _default_runner, focus_issues
 from .units import doc_root_for
 from .evidence import epic_branch, integration_base
@@ -251,7 +251,7 @@ def dev_pr_scope_offenders(gh: WorkItemProvider, issue: int, changed_files: list
     # Only the foreign-footprint arm needs the Epic lld.md; skip it (and its API calls) when the
     # diff has no non-design-doc paths to check.
     non_doc = [p for p in changed_files if not p.startswith(design_prefix)]
-    integ = integration_base(gh, issue) if non_doc else "main"
+    integ = integration_base(gh, issue) if non_doc else base_branch()
     # Only an Epic has an lld.md; a direct child of an Initiative has no sibling footprints.
     if integ.startswith(EPIC_BRANCH_PREFIX):
         epic_no = int(integ[len(EPIC_BRANCH_PREFIX):])

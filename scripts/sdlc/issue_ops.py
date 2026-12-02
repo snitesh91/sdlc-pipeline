@@ -11,7 +11,7 @@ from typing import Callable, Optional
 
 from .config import (
     CONFIG, EPIC_BRANCH_PREFIX, INITIATIVE_BRANCH_PREFIX, ISSUE_BRANCH_PREFIX, PIPELINE,
-    PIPELINE_STATUS_FIELD_NAMES, Runner,
+    PIPELINE_STATUS_FIELD_NAMES, Runner, base_branch,
 )
 from .github import (
     GhError, GitHub, WorkItemProvider, _default_runner, _utc_now_marker, focus_issues,
@@ -247,7 +247,7 @@ def cleanup_unit(gh: GitHub, number: int, unit: str = "issue", repo_path: str = 
                 cache["base"] = None
         heads = [p["headRefOid"] for p in (prs() or [])
                  if p.get("state") == "MERGED" and p.get("headRefOid")]
-        return heads + [f"refs/remotes/origin/{b}" for b in dict.fromkeys([cache["base"], "main"])
+        return heads + [f"refs/remotes/origin/{b}" for b in dict.fromkeys([cache["base"], base_branch()])
                         if b]
 
     out: dict = {"branch": branch}
@@ -423,7 +423,7 @@ def sweep_units(gh: GitHub, repo_path: str = ".", runner: Optional[Runner] = Non
         if issue["state"] != "CLOSED":
             skipped_open.append(n)
             continue
-        base = ("main" if unit == "initiative" else epic_base_in(by_number, n) if unit == "epic"
+        base = (base_branch() if unit == "initiative" else epic_base_in(by_number, n) if unit == "epic"
                 else integration_base_in(by_number, n))
         units.append({"issue": n, "unit": unit,
                       **cleanup_unit(gh, n, unit, repo_path, runner, base=base, dry_run=dry_run)})

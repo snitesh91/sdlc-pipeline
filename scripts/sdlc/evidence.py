@@ -6,7 +6,10 @@ import os
 import re
 from typing import Callable, Optional
 
-from .config import CONFIG, EPIC_BRANCH_PREFIX, EVIDENCE_CARRY_FORWARD_GLOBS, PIPELINE, issue_branch
+from .config import (
+    CONFIG, EPIC_BRANCH_PREFIX, EVIDENCE_CARRY_FORWARD_GLOBS, LABELS, PIPELINE, base_branch,
+    issue_branch, release_branch,
+)
 from .github import GhError
 from .units import (
     epic_base, epic_base_in, initiative_branch, is_epic_standing, is_initiative,
@@ -165,10 +168,11 @@ PHASE_TASK_STAGES = frozenset({"architecture", "arch-review", "lld", "lld-review
 def integration_base(gh: "GitHub", issue: int, unit: str = "issue") -> str:
     """Branch this unit integrates into: `epic-<parent>` for every child of an Epic, standing
     or not (phase-Tasks included); for an Epic, its Initiative's `initiative-<i>`
-    (`epic_base`); else `main` (initiatives, parentless issues -- the hotfix path --, and an
-    Initiative's Product-Roadmap Task)."""
+    (`epic_base`); else the integration base (initiatives, parentless issues, and an
+    Initiative's Product-Roadmap Task). A parentless issue labelled `labels.hotfix` bases on
+    the release branch."""
     if unit == "initiative":
-        return "main"
+        return base_branch()
     if unit == "epic":
         return epic_base(gh, issue)
     # `parent` exists only in `issue_list`'s GraphQL; `gh issue view --json` has no such field.
@@ -182,16 +186,17 @@ def integration_base_in(issues: dict, issue: int) -> str:
         raise GhError(f"issue #{issue} not found in the repo issue list")
     parent = entry.get("parent")
     if not parent:
-        return "main"
+        hotfix = LABELS["hotfix"] in {l["name"] for l in entry.get("labels", [])}
+        return release_branch() if hotfix else base_branch()
     parent_number = parent["number"]
     parent_entry = issues.get(parent_number)
     if parent_entry is not None and is_initiative(parent_entry):
         # A plain child of an Initiative with `branch: true` works where its product code
-        # lives; the Product-Roadmap Task (its docs gate) still integrates into main.
+        # lives; the Product-Roadmap Task (its docs gate) still integrates into the base.
         if (not _is_roadmap_task(entry)
                 and resolve_initiative_profile(parent_entry)["branch"]):
             return initiative_branch(parent_number)
-        return "main"
+        return base_branch()
     return epic_branch(parent_number)
 
 
@@ -273,7 +278,7 @@ def missing_epic_verification(comments: list, stale_since: Optional[Callable] = 
         # The tested-sha delta spans the reconcile merge, so it alone judges a stamped record.
         elif reconciled is not None and seen[kind][0] < reconciled and not (
                 stale_since is not None and seen[kind][1]):
-            problems.append(f"the `{kind}` evidence predates the last `origin/main` reconcile of "
+            problems.append(f"the `{kind}` evidence predates the last `origin/{base_branch()}` reconcile of "
                             f"the epic branch -- it describes a different tree; re-run it")
         elif stale_since is not None:
             sha = seen[kind][1]

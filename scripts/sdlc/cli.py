@@ -44,7 +44,10 @@ from .gates import (
 )
 from .dev_pr import (cmd_cite, cmd_open_dev_pr, cmd_retarget_pr, cmd_verify_citations,
                      cmd_verify_exit)
-from .checks import cmd_ci_failure_summary, cmd_merge_pr, cmd_pr_checks, cmd_rerun_checks, cmd_update_pr_body
+from .checks import (
+    check_level, cmd_ci_failure_summary, cmd_merge_pr, cmd_pr_checks, cmd_rerun_checks,
+    cmd_update_pr_body,
+)
 from .issue_ops import (
     cmd_close_issue, cmd_mark_blocked, cmd_mark_issue_closed, cmd_mark_needs_human,
     cmd_mark_todo, cmd_place, cmd_prune_stale,
@@ -450,6 +453,12 @@ def main(argv: Optional[list] = None) -> int:
     p = sub.add_parser("pr-checks")
     p.add_argument("pr", type=int)
     p.set_defaults(func=lambda a: cmd_pr_checks(get_work_item_provider(), a.pr))
+    p = sub.add_parser("check-level",
+                        help="The pipeline.checks level and command for a PR head -> base")
+    p.add_argument("--head", required=True, help="e.g. issue-12, epic-5, initiative-3")
+    p.add_argument("--base", required=True, help="e.g. epic-5, development, main")
+    p.set_defaults(func=lambda a: {"head": a.head, "base": a.base,
+                                   "check_level": check_level(a.head, a.base)})
     p = sub.add_parser("ci-failure-summary",
                         help="A PR's failing checks with only their failure lines, bounded")
     p.add_argument("pr", type=int)
@@ -474,8 +483,11 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--run-id", default=None,
                     help="Book the terminal-unit count under this run id (else the epic's "
                          "run-state file's current id)")
+    p.add_argument("--operator-confirmed", action="store_true",
+                    help="The operator explicitly said to merge this PR into the release branch")
     p.set_defaults(func=lambda a: cmd_merge_pr(get_work_item_provider(), a.pr, a.issue,
-                                               a.repo_path, run_id=a.run_id))
+                                               a.repo_path, run_id=a.run_id,
+                                               operator_confirmed=a.operator_confirmed))
     p = sub.add_parser("show-issue-fields",
                        help="The org's issue fields as projectFields.issueFieldsRest wants them "
                             "(run on the laptop; the cloud cannot read org endpoints)")

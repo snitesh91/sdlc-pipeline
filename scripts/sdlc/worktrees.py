@@ -9,7 +9,7 @@ import time
 from datetime import datetime, timezone
 from typing import Callable, Optional, Union
 
-from .config import EPIC_BRANCH_PREFIX, PIPELINE, Runner, issue_branch
+from .config import EPIC_BRANCH_PREFIX, PIPELINE, Runner, base_branch, issue_branch
 from .github import GhError, GitHub, _default_runner, _is_real_runner
 from .units import epic_base
 from .evidence import integration_base, unit_branch
@@ -140,9 +140,9 @@ def cmd_worktree_add(gh: GitHub, number: int, unit: str = "issue", repo_path: st
         synced = {"synced_to_origin": True, "behind_before": None}
     else:
         if base is None:
-            base_branch = integration_base(gh, number, unit)
-            ensure_integration_base(gh, repo_path, base_branch, runner)
-            base = f"origin/{base_branch}"
+            unit_base = integration_base(gh, number, unit)
+            ensure_integration_base(gh, repo_path, unit_base, runner)
+            base = f"origin/{unit_base}"
         _add_fresh_worktree(repo_path, path, branch, base, runner)
         if unit in ("epic", "initiative"):
             # An epic (or initiative) branch is shared: every branch-writing command resolves it
@@ -155,19 +155,20 @@ def cmd_worktree_add(gh: GitHub, number: int, unit: str = "issue", repo_path: st
                           "resumed": resumed, **synced})
 
 
-def ensure_integration_base(gh: GitHub, repo_path: str, base_branch: str,
+def ensure_integration_base(gh: GitHub, repo_path: str, unit_base: str,
                             runner: Runner = _default_runner) -> None:
     """Make a unit's integration base exist on origin. A pre-existing Epic (a standing one's
     first child) may have no branch yet: cut it from its own base (`initiative-<i>`, stood
-    up first, or `main`)."""
-    if base_branch == "main" or origin_branch_exists(repo_path, base_branch, runner=runner):
+    up first, or the integration base)."""
+    root = base_branch()
+    if unit_base == root or origin_branch_exists(repo_path, unit_base, runner=runner):
         return
-    cut_from = "main"
-    if base_branch.startswith(EPIC_BRANCH_PREFIX):
-        cut_from = epic_base(gh, int(base_branch[len(EPIC_BRANCH_PREFIX):]))
-        if cut_from != "main":
+    cut_from = root
+    if unit_base.startswith(EPIC_BRANCH_PREFIX):
+        cut_from = epic_base(gh, int(unit_base[len(EPIC_BRANCH_PREFIX):]))
+        if cut_from != root:
             ensure_branch_on_origin(repo_path, cut_from, runner=runner)
-    ensure_branch_on_origin(repo_path, base_branch, base=cut_from, runner=runner)
+    ensure_branch_on_origin(repo_path, unit_base, base=cut_from, runner=runner)
 
 
 def _with_scratch(result: dict) -> dict:
@@ -736,7 +737,7 @@ def origin_branch_exists(repo_path: str, branch: str, runner: Runner = _default_
         return False
 
 
-def ensure_branch_on_origin(repo_path: str, branch: str, base: str = "main",
+def ensure_branch_on_origin(repo_path: str, branch: str, base: Optional[str] = None,
                             runner: Runner = _default_runner) -> str:
     """Make `origin/<branch>` exist before writing to it. Returns `"exists"`,
     `"pushed-local"` (local ref pushed as-is) or `"created"` (cut from `origin/<base>`)."""
@@ -748,7 +749,7 @@ def ensure_branch_on_origin(repo_path: str, branch: str, base: str = "main",
                 f"refs/heads/{branch}"])
         source, outcome = f"refs/heads/{branch}", "pushed-local"
     except GhError:
-        source, outcome = f"refs/remotes/origin/{base}", "created"
+        source, outcome = f"refs/remotes/origin/{base or base_branch()}", "created"
     runner(["git", "-C", repo_path, "push", "origin", f"{source}:refs/heads/{branch}"])
     _fetch_origin(repo_path, runner)
     return outcome

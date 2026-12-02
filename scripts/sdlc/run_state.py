@@ -9,6 +9,7 @@ from typing import Optional
 
 from .config import (
     CONFIG, MAX_TASKS_PER_RUN, PIPELINE, RESUME_LIVE_WINDOW_MINUTES, Runner, _find_config,
+    base_branch,
 )
 from .github import GhError, WorkItemProvider, _default_runner, _utc_now_marker
 
@@ -118,7 +119,8 @@ def _changed_keys(old: dict, new: dict) -> list:
 
 
 def origin_config(runner: Runner = _default_runner) -> Optional[dict]:
-    """The config file as committed on `origin/main` (no fetch), or None on any git failure."""
+    """The config file as committed on the integration base's origin ref (no fetch), or None on
+    any git failure."""
     path = _find_config()
     if not path:
         return None
@@ -127,7 +129,7 @@ def origin_config(runner: Runner = _default_runner) -> Optional[dict]:
         top = runner(["git", "-C", os.path.dirname(path), "rev-parse",
                       "--show-toplevel"]).strip()
         rel = os.path.relpath(path, os.path.realpath(top))
-        config = json.loads(runner(["git", "-C", top, "show", f"origin/main:{rel}"]))
+        config = json.loads(runner(["git", "-C", top, "show", f"origin/{base_branch()}:{rel}"]))
     except (GhError, OSError, ValueError):
         return None
     return config if isinstance(config, dict) else None
@@ -136,7 +138,8 @@ def origin_config(runner: Runner = _default_runner) -> Optional[dict]:
 def config_drift(epic: int, run_id: Optional[str],
                  runner: Runner = _default_runner) -> Optional[dict]:
     """`{source, keys}` when the config changed since the run began (`local`, reported once)
-    or the checkout's differs from `origin/main` (`origin`, until they match); else None."""
+    or the checkout's differs from the integration base's (`origin`, until they match); else
+    None."""
     state = run_cap_state(epic, run_id)
     if state is None:
         return None
