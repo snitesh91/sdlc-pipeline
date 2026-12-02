@@ -37,7 +37,7 @@ Unsure which list a decision belongs to: ask.
 
 **Manual activities never reach the operator during an Epic.** Never ask the operator to test, check a device, check Stage or do any hands-on step. Verify locally meanwhile (`references/verification-rules.md`, "Local stack only"). Then:
 
-- **A local manual check:** a Task titled `Manual check: <what>` under the Initiative's Bugs Epic, with exact steps and the expected result. It never blocks the Initiative's merge: when the Bugs Epic closes, `reparent-issue` each open one to the product's standing backlog Epic.
+- **A local manual check:** a Task titled `Manual check: <what>`, labelled `manual-check`, under the Initiative's Bugs Epic, with exact steps and the expected result. It never blocks the Initiative's merge (`references/initiatives.md`, "The Bugs Epic"): when the Bugs Epic closes, `reparent-issue` each open one to the product's standing backlog Epic.
 - **A Stage, store or device check:** a release Task (`references/verification-rules.md`, "Local stack only").
 
 ## Style
