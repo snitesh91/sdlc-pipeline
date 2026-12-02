@@ -5462,6 +5462,11 @@ def test_decide_next_action_initiative_gate_a_passed_epics_still_open():
                                                                   cut_epic, bugs])})
     gh = GitHub(runner=runner)
     runner.responses.update(_no_blockers_responses(42))
+    from sdlc_next import _BLOCKED_BY_QUERY
+    # The Bugs Epic already runs last behind 42 (R6 edge), so the loop adds no edge.
+    runner.responses[("gh", "api", "graphql", "-f", f"query={_BLOCKED_BY_QUERY.format(n=43)}")] = (
+        json.dumps({"data": {"repository": {"issue": {"blockedBy": {"nodes": [
+            {"number": 42, "state": "OPEN"}]}}}}}))
     result = decide_next_action(gh, 40)
     assert (result["action"], result["epic"]) == ("cut-phase-tasks", 42)
 

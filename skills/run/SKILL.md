@@ -30,6 +30,7 @@ All under `${CLAUDE_PLUGIN_ROOT}/references/`.
 | `verification-rules.md` | How a claim is proven (sweeps, positive controls, local stack only) |
 | `review-rules.md` / `review-fanout.md` | Shared review rules / review fan-out |
 | `epics.md` | Profiles, phase-Tasks, footprints, deviation, epic close, board status |
+| `releases.md` | An Epic labelled `release`: shipping the integration base to the release branch |
 | `operations.md` | Token/repo access, issue fields, auto-merge, local-CI attestation, auto-mode denials |
 | `continuous-mode.md` | Unattended looping |
 | `cloud-mode.md` | Every cloud session (read "Cloud-first runs" at start); `placement_mismatch`; cloud hand-off, a cloud run, its GitHub access; `humanChannel: "session"`; `launch-cloud-epics`, `cloud-status` |

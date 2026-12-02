@@ -12,7 +12,7 @@ from .config import (
 )
 from .github import GhError
 from .units import (
-    epic_base, epic_base_in, initiative_branch, is_epic_standing, is_initiative,
+    epic_base, epic_base_in, has_label, initiative_branch, is_epic_standing, is_initiative,
     resolve_initiative_profile,
 )
 
@@ -197,6 +197,8 @@ def integration_base_in(issues: dict, issue: int) -> str:
                 and resolve_initiative_profile(parent_entry)["branch"]):
             return initiative_branch(parent_number)
         return base_branch()
+    if parent_entry is not None and has_label(parent_entry, LABELS["release"]):
+        return f"release-{parent_number}"  # a Release Epic's fix Tasks
     return epic_branch(parent_number)
 
 

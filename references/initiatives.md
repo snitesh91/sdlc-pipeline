@@ -52,7 +52,11 @@ engineering-driven Initiatives included. It never makes a second one: a marked c
 or closed, counts. Never edit the marker out.
 
 - Its children branch from and merge into its `epic-<n>`, like any Epic's.
-- **It runs last.** The Initiative loop skips it while a sibling Epic is open.
+- **It runs last.** The Initiative loop skips it while a sibling Epic is open. Each
+  `next-action <initiative>` also gives it a native `blockedBy` edge to every open sibling
+  Epic, later-cut ones included, so status panes show it blocked.
+- A child labelled `manual-check` (a local check the operator runs by hand) never holds it
+  open: `close-epic` and `check-epics-closeable` skip it, and it stays open for the operator.
 - Then `check-epics-closeable` flags it, and `close-epic` merges its `epic-<n>` into
   `initiative-<i>` (exploratory pass included). An empty one just closes
   (`nothing_to_land`). `close-initiative` refuses while it is open, like any cut Epic.

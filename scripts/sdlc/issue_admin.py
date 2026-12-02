@@ -12,7 +12,8 @@ from .config import (
 from .github import GhError, GitHub, GitHubRest, WorkItemProvider, _default_runner, _parallel
 from .units import (
     bugs_epic_due, classify_unit_from_issue, doc_root_for, epic_base, is_bugs_epic, is_epic,
-    is_epic_legacy, is_epic_standing, is_initiative, issue_type, label_names, pipeline_status,
+    is_epic_legacy, is_epic_standing, is_initiative, issue_type, label_names,
+    manual_check_waits_on, pipeline_status,
 )
 from .evidence import (
     _DESIGN_REVIEW_OUTCOME_MARKER, _NEEDS_HUMAN_REASON, _PR_REVIEW_OUTCOME_MARKER,
@@ -402,7 +403,8 @@ def cmd_check_epics_closeable(gh: GitHub) -> dict:
     results, needs_phase_tasks = [], []
     for epic in open_epics:
         children = [i for i in all_issues if i.get("parent") and i["parent"]["number"] == epic["number"]]
-        if any(c["state"] != "CLOSED" for c in children) or not (
+        if any(c["state"] != "CLOSED" and not manual_check_waits_on(epic, c)
+               for c in children) or not (
                 children or is_bugs_epic(epic)):
             continue
         # Closed superseded children are not a finished Epic: it still owes its phase-Tasks.
