@@ -14,7 +14,7 @@ First, Read `${CLAUDE_PLUGIN_ROOT}/references/stage-playbooks.md` and the "Epic 
 - **Cross-child interactions:** two children each correct alone, wrong together. Look at shared files, config, routes, and assumptions about a module that moved.
 - **Half-migrated states:** a rename applied in one place only; a barrel that exports something gone; a doc, script or CI job that still points at the old shape.
 - **Passing but wrong:** a guard that returns the right status for the wrong reason; an empty list where an error belongs; a redirect to a plausible but wrong place.
-- **Architecture conformance:** read the Epic's `<docRoot>/epic-<n>/architecture.md` in full. Check each boundary, data-flow and component decision against the running system. A deviation that works is still a finding.
+- **Architecture conformance:** read the Epic's `<docRoot>/epic-<n>/architecture.md` in full. Its `docs` Task deletes it; then read it from history: `git show $(git log -1 --diff-filter=D --format=%h -- <path>)^:<path>`. Do the same for `lld.md`. Check each boundary, data-flow and component decision against the running system. A deviation that works is still a finding.
 - **A standing Epic** (your prompt says `standing`) has no `architecture.md` or `lld.md` by design. Skip architecture conformance and the Epic-close checks; never report those docs as missing.
 
 ## Rules

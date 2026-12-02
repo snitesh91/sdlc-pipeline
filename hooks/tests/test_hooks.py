@@ -1503,7 +1503,7 @@ def test_subagent_start_single_doc_root_output_is_unchanged(sdlc_repo, tmp_path)
     ctx = _start_ctx(sdlc_repo, tmp_path, "ROLE: development ISSUE: 2011 EPIC: 1994",
                      hints={"2011": {"docRoot": TIJORI_DOCS}})
     assert "docRoot=docs/sdlc, requirementsDir=None" in ctx
-    assert "doc-root" not in ctx and "resolved for" not in ctx and len(ctx.splitlines()) == 6
+    assert "doc-root" not in ctx and "resolved for" not in ctx and len(ctx.splitlines()) == 5
 
 
 @pytest.fixture
@@ -1551,7 +1551,7 @@ def test_subagent_start_is_unchanged_without_initiative_profiles(sdlc_repo, tmp_
     hint = {"initiative": 1994, "name": "tijori", "branch": True, "testTasks": False}
     ctx = _initiative_ctx(sdlc_repo, tmp_path, "ROLE: lld ISSUE: 2012 EPIC: 1994",
                           hints={"2012": hint})
-    assert "test Tasks" not in ctx and len(ctx.splitlines()) == 6
+    assert "test Tasks" not in ctx and len(ctx.splitlines()) == 5
 
 
 # --- metrics (SubagentStop / SessionEnd) ------------------------------------------------
@@ -2131,12 +2131,10 @@ def _tools_ctx(sdlc_repo, env, agent_type="sdlc:development"):
     return json.loads(proc.stdout)["hookSpecificOutput"]["additionalContext"]
 
 
-def test_subagent_start_says_whether_the_agent_tool_exists(sdlc_repo):
-    assert "Agent tool: available." in _tools_ctx(sdlc_repo, {})
-    cloud = _tools_ctx(sdlc_repo, {"SDLC_PLACEMENT": "cloud"})
-    assert "Agent tool: unavailable" in cloud and "no Explore" in cloud
-    # Roles with no Agent in their tools: list get no line at all.
-    assert "Agent tool" not in _tools_ctx(sdlc_repo, {}, "sdlc:dev-worker")
+def test_subagent_start_makes_no_agent_tool_claim(sdlc_repo):
+    # The harness, not the hook, decides whether a subagent gets Agent; agents read their own tool list.
+    assert "Agent tool" not in _tools_ctx(sdlc_repo, {})
+    assert "Agent tool" not in _tools_ctx(sdlc_repo, {"SDLC_PLACEMENT": "cloud"})
 
 
 def test_subagent_start_adds_the_ste_lite_line(sdlc_repo):

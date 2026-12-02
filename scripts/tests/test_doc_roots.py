@@ -186,3 +186,45 @@ def test_show_config_and_evidence_globs_name_every_root(tmp_path):
         [sys.executable, "-c", "import sdlc_next as s; print('\\n'.join(s.EVIDENCE_CARRY_FORWARD_GLOBS))"],
         env=env, text=True, cwd=str(Path(script).parent)).split()
     assert f"{BOOKSHAW}/**" in globs and f"{TIJORI}/**" in globs and globs.count("**/*.md") == 1
+
+
+# --- an Epic's `docs` Task may delete its own Epic's design docs, nothing else ---
+
+DOCS_LLD = """# LLD
+
+## Task #8: docs
+Effort: Low
+
+## Footprint
+- `{root}/epic-7/**`
+- `docs/features/**`
+
+## Task #9: other
+Effort: Low
+
+## Footprint
+- `src/x.ts`
+"""
+
+
+def _docs_gh():
+    issues = [{"number": 7, "state": "OPEN", "parent": None},
+              {"number": 8, "state": "OPEN", "parent": {"number": 7}},
+              {"number": 9, "state": "OPEN", "parent": {"number": 7}}]
+    return type("Gh", (), {"issue_list": lambda self: issues,
+                           "issue_view": lambda self, n, **k: next(i for i in issues
+                                                                   if i["number"] == n)})()
+
+
+def test_docs_task_may_delete_its_own_epic_docs_only(single_root):
+    root = s.DOC_ROOT
+    lld = DOCS_LLD.format(root=root)
+    argv = ("git", "-C", "/repo", "show", f"origin/epic-7:{root}/epic-7/lld.md")
+    own = f"{root}/epic-7/lld.md"
+    out = s.dev_pr_scope_offenders(_docs_gh(), 8, [own, "docs/features/a.md"],
+                                   repo_path="/repo", runner=ScriptedRunner({argv: lld}))
+    assert out["design_docs"] == []
+    # Positive control: a sibling Task without the folder in its footprint is still refused.
+    out = s.dev_pr_scope_offenders(_docs_gh(), 9, [own], repo_path="/repo",
+                                   runner=ScriptedRunner({argv: lld}))
+    assert out["design_docs"] == [own]

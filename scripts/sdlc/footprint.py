@@ -232,8 +232,8 @@ def dev_pr_scope_offenders(gh: WorkItemProvider, issue: int, changed_files: list
                            repo_path: str = ".", runner: Runner = _default_runner) -> dict:
     """Paths a `development` branch/PR must not touch: any Epic design doc under
     `<docRoot>/epic-*/` of any configured doc root (e.g. lld.md) whose Epic is still open (a
-    closed Epic's docs are its as-built record: a correction to them, e.g. a standing child's
-    doc-drift fix, has no other route and is allowed), and any file listed in
+    closed Epic's docs are its as-built record and may be corrected), unless the unit's own
+    footprint in that Epic's lld.md lists it (the Epic's `docs` Task), and any file listed in
     ANOTHER open Task's `## Footprint` of the same Epic's lld.md that is not in this unit's
     OWN footprint. Returns
     `{"design_docs": [...], "foreign_footprint": [...]}` (both sorted, deduped); the
@@ -248,10 +248,16 @@ def dev_pr_scope_offenders(gh: WorkItemProvider, issue: int, changed_files: list
         design_docs = [p for p in design_docs
                        if states.get(_design_doc_epic(p, design_prefix)) != "CLOSED"]
     foreign: set = set()
-    # Only the foreign-footprint arm needs the Epic lld.md; skip it (and its API calls) when the
-    # diff has no non-design-doc paths to check.
+    # The Epic lld.md is needed for the foreign-footprint arm and for a `docs` Task whose own
+    # footprint names its Epic's doc folder (it folds them into the product docs and deletes
+    # them); skip it (and its API calls) when neither applies.
     non_doc = [p for p in changed_files if not p.startswith(design_prefix)]
-    integ = integration_base(gh, issue) if non_doc else base_branch()
+    try:
+        integ = integration_base(gh, issue) if (non_doc or design_docs) else base_branch()
+    except GhError:
+        if non_doc:
+            raise
+        integ = base_branch()  # a design-doc-only diff of an unknown unit: refuse it as before
     # Only an Epic has an lld.md; a direct child of an Initiative has no sibling footprints.
     if integ.startswith(EPIC_BRANCH_PREFIX):
         epic_no = int(integ[len(EPIC_BRANCH_PREFIX):])
@@ -263,6 +269,9 @@ def dev_pr_scope_offenders(gh: WorkItemProvider, issue: int, changed_files: list
             lld = None
         if lld:
             own = parse_task_footprint(lld, issue)
+            design_docs = [p for p in design_docs
+                           if not (_design_doc_epic(p, design_prefix) == epic_no
+                                   and footprint_overlaps([p], own))]
             open_children = {i["number"] for i in gh.issue_list()
                              if i["state"] == "OPEN"
                              and (i.get("parent") or {}).get("number") == epic_no

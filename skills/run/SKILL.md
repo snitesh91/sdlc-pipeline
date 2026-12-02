@@ -24,7 +24,7 @@ All under `${CLAUDE_PLUGIN_ROOT}/references/`.
 | `parallelism.md` | More than one unit at once; a stack-building stage; a git conflict; an agent dying mid-stage; worktree mechanics; a `development` fan-out hand-back |
 | `gates.md` | Opening, passing, skipping a gate; gate feedback; deciding a gate in session |
 | `rework.md` | A review finding, a reported ambiguity, a possible valve trip, a replacement agent |
-| `stage-playbooks.md` | Delegating any stage (every stage agent reads it) |
+| `stage-playbooks.md` | Delegating any stage (every stage agent reads it); what you decide vs ask the operator |
 | `design-doc-rules.md` | `product.md`/`architecture.md` content; scope alignment |
 | `test-scope.md` | Writing a `development`/`pr-review` brief or a reconcile |
 | `verification-rules.md` | How a claim is proven (sweeps, positive controls, local stack only) |
@@ -191,7 +191,8 @@ can move ("A cloud run").
 
 ## What you decide, and what you take to the operator
 
-- **During `development` and `pr-review`, apply the recommended fix yourself.**
+- **What you decide and what you ask:** `references/stage-playbooks.md`, "Decide or ask". Apply
+  the recommended option yourself on everything it lists as yours.
 - **How you ask** follows `pipeline.humanChannel` (`references/cloud-mode.md`, "Human channel").
 - **Ask crisply.** Each question stands alone: one line of context (unit, what it blocks), the
   question in plain words, and 2–4 options with the recommended one first and its trade-off in

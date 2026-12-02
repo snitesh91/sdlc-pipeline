@@ -64,6 +64,7 @@ For a UI Task, you may load the `ui-ux-pro-max` skill with `Skill`, if it is ins
 Follow `epics.md`, "How to size the Tasks". Also:
 
 - Carve the two standing Tasks, `Integration-test` and `e2e-test`, per `test-scope.md`, unless your SubagentStart context or `python3 "$SDLC" initiative-profile <epic>` says `testTasks: false`. Each `Depends on:` the functional Tasks it proves and has its own footprint. Its section names the suites, the specs it adds and the evidence goal; with no spec to add, it names the existing specs that prove each surface. With `testTasks: false`, carve neither; a Task that needs such coverage names it in its own section.
+- Carve a last Task `docs` in every Epic: update the product docs this Epic changed and delete `<docRoot>/epic-<e>/` (`references/design-doc-rules.md`, "Product docs"). It `Depends on:` every other Task, is `Effort: Low`, and its footprint is the product-doc paths plus the Epic's doc folder. Its section names each doc to create or update and the facts to fold in.
 - Sequence a Task that needs another's design with `Depends on: <KEY>`.
 - A fragment that compiles only after a sibling lands is a mis-split dependency.
 - A Task whose design you cannot prove in one section is too big.

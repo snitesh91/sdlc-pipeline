@@ -66,6 +66,20 @@ The reader is the developer who builds one Task.
 - Keep text outside Task sections (the carving summary, `## Epic-close checks`, `## Sibling heads checked`) under 1,000 words.
 - Keep each Task section under 700 words. A Task that needs more is too big: split it.
 
+## Product docs
+
+The living docs describe each product as it is now. They replace per-Epic docs as the record. `<product docs>` is the parent directory of the unit's `docRoot`.
+
+| Path | Holds | Cap | Template |
+|---|---|---|---|
+| `<product docs>/product/overview.md` | What the product is, for whom, main flows | ~100 lines | `overview.template.md` |
+| `<product docs>/features/<feature>.md` | One feature: what it does, rules, limits, code links | ~150 lines | `feature.template.md` |
+| `<product docs>/architecture.md`, `architecture/<area>.md` | The current system | ~200 lines | `architecture-area.template.md` |
+
+- Write the current state only. No Epic, Task, issue or date history.
+- Write in STE-lite. The caps are hard.
+- An Epic's `product.md`, `architecture.md` and `lld.md` are working files. The Epic's `docs` Task folds what is still true into these docs and deletes the Epic's doc folder (`agents/lld.md`, "How you carve Tasks").
+
 ## Scope alignment before `product`
 
 The orchestrator runs this step before it first claims `product` for a unit with no `product.md`.
