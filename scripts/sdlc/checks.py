@@ -673,15 +673,22 @@ def apply_deflakes(gh, checks: list, comments: list, head: Optional[str]) -> lis
 def _deflake_failed_specs(gh: GitHub, pr_number: int) -> dict:
     """`rerun-checks --failed-only`: per failing workflow, dispatch it on the PR's head branch
     with only the spec files its red jobs failed, and record a `sdlc:deflake` marker on the
-    PR. A workflow whose failure names no spec file (setup, build) is `not_deflakable`."""
+    PR. A workflow whose failure names no spec file (setup, build) is `not_deflakable`; one
+    whose red jobs were all cancelled gets its runs re-run whole instead (`rerun`)."""
     view = gh.pr_view(pr_number, "headRefOid,headRefName")
     head, ref = view.get("headRefOid"), view.get("headRefName")
-    specs, unparsed = {}, set()
+    specs, unparsed, cancelled, failed_bucket = {}, set(), {}, set()
     for check in gh.pr_checks(pr_number):
         if not _is_failed_check(check):
             continue
         workflow = check.get("workflow") or check.get("name") or "?"
-        _, job = _check_run_and_job(check)
+        run, job = _check_run_and_job(check)
+        if check.get("bucket") == "cancel":
+            # A cancelled job's log names no spec: re-run its whole run instead.
+            if run is not None:
+                cancelled.setdefault(workflow, set()).add(run)
+        else:
+            failed_bucket.add(workflow)
         try:
             found = failed_specs(gh.job_failed_log(job)) if job is not None else []
         except GhError:
@@ -689,7 +696,16 @@ def _deflake_failed_specs(gh: GitHub, pr_number: int) -> dict:
         if not found:
             unparsed.add(workflow)
         specs.setdefault(workflow, set()).update(found)
-    deflake, failed = [], []
+    deflake, failed, rerun = [], [], []
+    for workflow in sorted(set(cancelled) - failed_bucket):
+        unparsed.discard(workflow)
+        specs.pop(workflow, None)
+        for run in sorted(cancelled[workflow]):
+            try:
+                gh.run_rerun_failed(run)
+                rerun.append(run)
+            except GhError as e:
+                failed.append({"workflow": workflow, "run": run, "error": str(e)})
     for workflow in sorted(set(specs) - unparsed):
         listed = sorted(specs[workflow])
         try:
@@ -702,8 +718,9 @@ def _deflake_failed_specs(gh: GitHub, pr_number: int) -> dict:
             deflake.append({"workflow": workflow, "specs": listed})
         except GhError as e:
             failed.append({"workflow": workflow, "error": str(e)})
-    return {"pr": pr_number, "head": head, "deflake": deflake,
-            "not_deflakable": sorted(unparsed), "failed": failed, "nothing_to_rerun": not specs}
+    return {"pr": pr_number, "head": head, "deflake": deflake, "rerun": rerun,
+            "not_deflakable": sorted(unparsed), "failed": failed,
+            "nothing_to_rerun": not specs and not rerun}
 
 
 def cmd_rerun_checks(gh: GitHub, pr_number: int, failed_only: bool = False) -> dict:

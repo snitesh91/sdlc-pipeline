@@ -23,7 +23,7 @@ from .units import (
     sort_key, task_local_reason,
 )
 from .evidence import _NEEDS_HUMAN_REASON, integration_base, integration_base_in, unit_branch
-from .run_state import _run_state_dir, record_terminal_unit
+from .run_state import _run_state_dir, record_terminal_unit, release_in_flight
 from .plugin_version import worktree_path_for_branch
 from .worktrees import (
     _docker_cleanup_enabled, _landed, _remote_heads, _remote_heads_shared,
@@ -46,6 +46,7 @@ def cmd_mark_blocked(gh: GitHub, issue: int, dep: int, repo_path: str = ".") -> 
             raise
     gh.set_pipeline_status_field(issue, "todo")
     gh.issue_comment(issue, f"⏸️ Blocked — waiting on #{dep} to merge.")
+    release_in_flight(issue)
     return {"issue": issue, "status": "blocked", "on": dep,
             **_release_parked_unit(issue, repo_path, gh._run)}
 
@@ -63,6 +64,7 @@ def cmd_mark_needs_human(gh: GitHub, issue: int, reason: str, repo_path: str = "
     if classifier_denied:
         return {"issue": issue, "status": "needs-human", "classifier_denied": classifier_denied,
                 "resumes": "on the next run (a new --run-id); the worktree is kept"}
+    release_in_flight(issue)
     return {"issue": issue, "status": "needs-human",
             **_release_parked_unit(issue, repo_path, gh._run)}
 

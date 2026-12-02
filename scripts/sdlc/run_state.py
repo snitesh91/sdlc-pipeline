@@ -96,6 +96,29 @@ def note_in_flight(epic: int, run_id: Optional[str], units: dict) -> None:
     _write_run_state(epic, state)
 
 
+def release_in_flight(issue: int) -> list:
+    """Drop `issue` from every open run-state's `in_flight` (a parked unit is no started work,
+    and `edit-issue` refuses an in-flight one). Returns the epics whose state changed."""
+    try:
+        names = sorted(os.listdir(_run_state_dir()))
+    except OSError:
+        return []
+    released = []
+    for name in names:
+        if not (name.startswith("epic-") and name.endswith(".json")):
+            continue
+        try:
+            epic = int(name[len("epic-"):-len(".json")])
+        except ValueError:
+            continue
+        state = read_run_state(epic)
+        if state and not state.get("closed") and \
+                (state.get("in_flight") or {}).pop(str(issue), None) is not None:
+            _write_run_state(epic, state)
+            released.append(epic)
+    return released
+
+
 def run_cap_state(epic: int, run_id: Optional[str]) -> Optional[dict]:
     """Run-state for `epic` under `run_id`, reset when the stored id is another run's.
     None when no `run_id` is given (the cap is opt-in)."""
