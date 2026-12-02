@@ -675,8 +675,10 @@ def _deflake_failed_specs(gh: GitHub, pr_number: int) -> dict:
     with only the spec files its red jobs failed, and record a `sdlc:deflake` marker on the
     PR. A workflow whose failure names no spec file (setup, build) is `not_deflakable`; one
     whose red jobs were all cancelled gets its runs re-run whole instead (`rerun`)."""
-    view = gh.pr_view(pr_number, "headRefOid,headRefName")
+    view = gh.pr_view(pr_number, "headRefOid,headRefName,baseRefName")
     head, ref = view.get("headRefOid"), view.get("headRefName")
+    # Only a required workflow is ever re-run whole: a cancelled deploy on the head SHA is not.
+    required = {w["workflow"] for w in required_workflows(view.get("baseRefName"))}
     specs, unparsed, cancelled, failed_bucket = {}, set(), {}, set()
     for check in gh.pr_checks(pr_number):
         if not _is_failed_check(check):
@@ -685,7 +687,7 @@ def _deflake_failed_specs(gh: GitHub, pr_number: int) -> dict:
         run, job = _check_run_and_job(check)
         if check.get("bucket") == "cancel":
             # A cancelled job's log names no spec: re-run its whole run instead.
-            if run is not None:
+            if run is not None and workflow in required:
                 cancelled.setdefault(workflow, set()).add(run)
         else:
             failed_bucket.add(workflow)
@@ -866,9 +868,9 @@ def _finalize_merged_pr(gh: GitHub, pr_number: int, issue: int, repo_path: str,
     `Merged via` note, run-cap accounting and `cleanup_unit` (worktrees, branches)."""
     view = gh.issue_view(issue)
     issue_closed = view["state"] == "CLOSED"
-    if not issue_closed and base != base_branch():
-        # `Closes #<n>` only fires on the default branch (the integration base); a merged-but-open child
-        # would be re-delegated and block the epic's close.
+    if not issue_closed:
+        # `Closes #<n>` fires only on GitHub's default branch, which need not be the PR's base;
+        # a merged-but-open issue would be re-delegated. Closing is idempotent.
         gh.issue_close(issue)
         issue_closed = True
     realised = []

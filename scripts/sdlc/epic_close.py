@@ -7,6 +7,7 @@ from typing import Callable, Optional
 from .config import PIPELINE, Runner, all_doc_roots, base_branch, issue_branch, release_guarded
 from .github import GhError, GitHub, _default_runner, _utc_now_marker
 from .units import (
+    is_release_epic,
     epic_base, initiative_branch, initiative_branch_possible, initiative_of_in, is_epic,
     is_initiative, manual_check_waits_on,
     resolve_initiative_profile, resolve_profile,
@@ -412,6 +413,9 @@ def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
     if operator_override is not None and not operator_override.strip():
         raise GhError("--operator-override needs --reason \"<why>\"")
     detail = gh.issue_view(epic)
+    if is_release_epic(detail):
+        return {"epic": epic, "merged": False,
+                "reason": f"#{epic} is a Release Epic: use `merge-release {epic}`, never close-epic"}
     branch = epic_branch(epic)
     all_issues = gh.issue_list()
     # A standing Epic (closes: false) closes only under an Initiative (its Bugs Epic); a

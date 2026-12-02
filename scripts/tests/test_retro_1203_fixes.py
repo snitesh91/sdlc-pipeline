@@ -101,7 +101,8 @@ from tests.test_retro_0930_ci import _link, _log  # noqa: E402
 from tests.test_retro_1109_deflake import RED_LOG, WF, _rerun_runner  # noqa: E402
 
 
-def test_a_cancelled_red_job_gets_its_run_re_run_whole():
+def test_a_cancelled_red_job_gets_its_run_re_run_whole(monkeypatch):
+    monkeypatch.setattr(s, "REQUIRED_WORKFLOWS", ({"workflow": WF},))
     checks = [{"name": "Integration Tests", "bucket": "cancel", "link": _link(11, 111),
                "workflow": WF}]
     runner = _rerun_runner(checks, {111: _log("The operation was canceled.")})
@@ -109,6 +110,17 @@ def test_a_cancelled_red_job_gets_its_run_re_run_whole():
     result = s.cmd_rerun_checks(s.GitHub(runner=runner), 42, failed_only=True)
     assert result["rerun"] == [11] and result["not_deflakable"] == []
     assert ["gh", "run", "rerun", "11", "--failed", "--repo", "owner/repo"] in runner.calls
+
+
+def test_a_cancelled_run_of_a_non_required_workflow_is_never_re_run(monkeypatch):
+    # Regression: a cancelled deploy on the head SHA was re-run whole.
+    monkeypatch.setattr(s, "REQUIRED_WORKFLOWS", ({"workflow": WF},))
+    checks = [{"name": "deploy", "bucket": "cancel", "link": _link(21, 211),
+               "workflow": "Deploy"}]
+    runner = _rerun_runner(checks, {211: _log("The operation was canceled.")})
+    result = s.cmd_rerun_checks(s.GitHub(runner=runner), 42, failed_only=True)
+    assert result["rerun"] == []
+    assert not [c for c in runner.calls if c[:3] == ["gh", "run", "rerun"]]
 
 
 def test_a_failed_job_beside_a_cancelled_one_gets_no_whole_rerun():
@@ -154,9 +166,11 @@ def test_an_orphaned_copy_with_its_own_commits_keeps_them_on_a_backup_ref(repo, 
     _git("add", "old.txt", cwd=wt)
     _git("commit", "-qm", "old work", cwd=wt)
     result = s.cmd_worktree_add(gh, 9, unit="epic", repo_path=str(repo))
-    assert result["stale_backup"].startswith("epic-9-stale-")
+    # Regression: real unpushed work was reset away; now it refuses and keeps a backup.
+    assert result["refused"] is True and result["stale_backup"].startswith("epic-9-stale-")
     assert "old.txt" in _git("show", "--name-only", result["stale_backup"], cwd=repo)
-    assert not (wt / "old.txt").exists() and (wt / "stitch.txt").exists()
+    assert (wt / "old.txt").exists()
+    assert "epic-9" not in _git("branch", "-r", cwd=repo)
 
 
 def test_a_live_epic_worktree_whose_branch_is_on_origin_is_resumed_as_before(repo, tmp_path):

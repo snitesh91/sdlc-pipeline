@@ -114,9 +114,42 @@ def release_in_flight(issue: int) -> list:
         state = read_run_state(epic)
         if state and not state.get("closed") and \
                 (state.get("in_flight") or {}).pop(str(issue), None) is not None:
-            _write_run_state(epic, state)
+            # Another run's file: keep its session stamp and mtime (liveness), and write
+            # atomically. shortcut: still a read-modify-write race with a live writer; add a
+            # file lock if two runs ever park the same unit at once.
+            path = _run_state_path(epic)
+            try:
+                st = os.stat(path)
+                _atomic_json(path, state)
+                os.utime(path, (st.st_atime, st.st_mtime))
+            except OSError:
+                continue
             released.append(epic)
     return released
+
+
+def _atomic_json(path: str, data) -> None:
+    tmp = f"{path}.tmp-{os.getpid()}"
+    with open(tmp, "w") as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
+
+
+def read_cache(key: str):
+    """A small JSON value cached in the run-state dir, or None."""
+    try:
+        with open(os.path.join(_run_state_dir(), f"{key}.cache.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def write_cache(key: str, value) -> None:
+    try:
+        os.makedirs(_run_state_dir(), exist_ok=True)
+        _atomic_json(os.path.join(_run_state_dir(), f"{key}.cache.json"), value)
+    except OSError:
+        pass  # a lost cache only costs one extra GraphQL read
 
 
 def run_cap_state(epic: int, run_id: Optional[str]) -> Optional[dict]:

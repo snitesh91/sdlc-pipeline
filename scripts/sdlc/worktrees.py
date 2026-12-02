@@ -9,7 +9,9 @@ import time
 from datetime import datetime, timezone
 from typing import Callable, Optional, Union
 
-from .config import EPIC_BRANCH_PREFIX, PIPELINE, Runner, base_branch, issue_branch
+from .config import (
+    EPIC_BRANCH_PREFIX, PIPELINE, Runner, base_branch, issue_branch, release_guarded,
+)
 from .github import GhError, GitHub, _default_runner, _is_real_runner
 from .units import epic_base
 from .evidence import integration_base, unit_branch
@@ -162,8 +164,9 @@ def cmd_worktree_add(gh: GitHub, number: int, unit: str = "issue", repo_path: st
 def _rebase_orphaned_shared_branch(gh: GitHub, number: int, unit: str, result: dict,
                                    repo_path: str, runner: Runner) -> dict:
     """A live epic/initiative worktree whose branch is gone from origin is an old copy: move
-    it to the latest integration base and push that, never the old copy. Commits the base
-    lacks are kept on a `<branch>-stale-<sha>` ref; uncommitted changes refuse."""
+    it to the latest integration base and push that, never the old copy. A copy holding
+    commits the base lacks (or uncommitted changes) refuses: those commits are kept on a
+    `<branch>-stale-<sha>` ref for the operator to inspect."""
     path, branch = result["path"], result["branch"]
     if runner(["git", "-C", path, "status", "--porcelain"]).strip():
         return {**result, "refused": True,
@@ -172,16 +175,19 @@ def _rebase_orphaned_shared_branch(gh: GitHub, number: int, unit: str, result: d
     target = integration_base(gh, number, unit)
     ensure_integration_base(gh, repo_path, target, runner)
     base = f"origin/{target}"
-    extra = {}
     if _rev_count(path, f"{base}..{branch}", runner):
+        # Real work (e.g. a first push that failed) or a stale copy: only a person can tell.
         sha = runner(["git", "-C", path, "rev-parse", "--short", "HEAD"]).strip()
         backup = f"{branch}-stale-{sha}"
         runner(["git", "-C", path, "branch", "-f", backup, "HEAD"])
-        extra["stale_backup"] = backup
+        return {**result, "refused": True, "stale_backup": backup,
+                "reason": f"{branch} is gone from origin but its live worktree {path} holds "
+                          f"commits {base} lacks (kept on `{backup}`): push it if it is real "
+                          f"work, else remove the worktree, then re-run"}
     runner(["git", "-C", path, "reset", "--hard", base])
     _run_retry_transient(["git", "-C", path, "push", "origin",
                           f"refs/heads/{branch}:refs/heads/{branch}"], runner)
-    return {**result, **extra, "origin_missing": False, "base": base,
+    return {**result, "origin_missing": False, "base": base,
             "rebased_to_base": True, "synced_to_origin": True}
 
 
@@ -193,6 +199,9 @@ def ensure_integration_base(gh: GitHub, repo_path: str, unit_base: str,
     root = base_branch()
     if unit_base == root or origin_branch_exists(repo_path, unit_base, runner=runner):
         return
+    if release_guarded(unit_base):
+        raise GhError(f"the release branch `{unit_base}` is missing on origin: the operator "
+                      f"creates it by hand; the pipeline never pushes it")
     cut_from = root
     if unit_base.startswith(EPIC_BRANCH_PREFIX):
         cut_from = epic_base(gh, int(unit_base[len(EPIC_BRANCH_PREFIX):]))

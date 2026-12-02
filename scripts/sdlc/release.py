@@ -9,7 +9,9 @@ from typing import Optional
 from .config import LABELS, PIPELINE, Runner, base_branch
 from .config import release_branch as config_release_branch
 from .github import GhError, GitHub, _default_runner
-from .units import has_label, is_bugs_epic, is_epic, is_epic_standing, is_initiative
+from .units import (  # noqa: F401 -- is_release_epic is re-exported
+    has_label, is_bugs_epic, is_epic, is_epic_standing, is_initiative, is_release_epic,
+)
 
 RELEASE_CHECKS = ("security", "backward-compat", "suite")
 _CHECK_RE = re.compile(
@@ -31,10 +33,6 @@ def release_suite_command() -> str:
 
 def release_branch(epic: int) -> str:
     return f"release-{epic}"
-
-
-def is_release_epic(issue: dict) -> bool:
-    return is_epic(issue) and has_label(issue, LABELS["release"])
 
 
 def release_targets(issues: list, epic: int) -> list:
@@ -65,8 +63,14 @@ def ensure_bugs_epic_edges(gh: GitHub, all_issues: list, initiative: int,
                             if is_bugs_epic(i)), None)
     if bugs is None:
         return []
-    return ensure_runs_last_edges(gh, bugs, [i["number"] for i in kids
-                                             if i["number"] != bugs and not is_bugs_epic(i)])
+    siblings = sorted(i["number"] for i in kids if i["number"] != bugs and not is_bugs_epic(i))
+    from .run_state import read_cache, write_cache
+    key = f"bugs-edges-{initiative}"
+    if not created and read_cache(key) == [bugs, siblings]:
+        return []  # no sibling cut or closed since the last check: skip the GraphQL reads
+    added = ensure_runs_last_edges(gh, bugs, siblings)
+    write_cache(key, [bugs, siblings])
+    return added
 
 
 def release_checks_at(comments: list, sha: str) -> dict:
@@ -217,12 +221,19 @@ def cmd_merge_release(gh: GitHub, epic: int, operator_confirmed: bool = False,
     if base != release_target_branch():
         try:
             with branch_lock(base), BranchWorkspace(base, repo_path, runner) as ws:
-                git_reconcile_branch(ws.path, base, base=branch, runner=runner)
+                # From the release branch, not release-<n>: hotfixes flow back too, and
+                # release-<n> may already be deleted on merge.
+                git_reconcile_branch(ws.path, base, base=release_target_branch(), runner=runner)
             _with_workspace(result, ws)
         except MergeConflict as exc:
             return {**result, "merged": True, "conflict": True, "conflicting_files": exc.files,
-                    "reason": f"back-merge of `{branch}` into `{base}` conflicts; resolve it "
-                              f"(references/parallelism.md), then re-run merge-release"}
+                    "reason": f"back-merge of `{release_target_branch()}` into `{base}` "
+                              f"conflicts; resolve it (references/parallelism.md), then re-run "
+                              f"merge-release"}
+        except GhError as exc:
+            return {**result, "merged": True, "back_merged": False,
+                    "reason": f"back-merge into `{base}` failed ({exc}); fix it, then re-run "
+                              f"merge-release"}
     gh.issue_comment(epic, f"Released: `{branch}` merged into `{release_target_branch()}` "
                            f"and back into `{base}`.")
     gh.issue_close(epic)

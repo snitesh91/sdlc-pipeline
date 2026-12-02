@@ -171,6 +171,11 @@ def initiative_of_in(issues: dict, number: int) -> Optional[dict]:
 BUGS_EPIC_MARKER = "<!-- sdlc:bugs-epic -->"
 
 
+def is_release_epic(issue: dict) -> bool:
+    """An Epic labelled `release`: driven by `release-step`, never phased or closed by close-epic."""
+    return is_epic(issue) and has_label(issue, LABELS["release"])
+
+
 def is_bugs_epic(issue: dict) -> bool:
     return is_epic(issue) and BUGS_EPIC_MARKER in (issue.get("body") or "")
 

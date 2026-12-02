@@ -11,6 +11,7 @@ from .config import (
 )
 from .github import GhError, GitHub, GitHubRest, WorkItemProvider, _default_runner, _parallel
 from .units import (
+    is_release_epic,
     bugs_epic_due, classify_unit_from_issue, doc_root_for, epic_base, is_bugs_epic, is_epic,
     is_epic_legacy, is_epic_standing, is_initiative, issue_type, label_names,
     manual_check_waits_on, pipeline_status,
@@ -393,6 +394,8 @@ def cmd_check_epics_closeable(gh: GitHub) -> dict:
     all_issues = gh.issue_list()
     by_number = {i["number"]: i for i in all_issues}
     def closes_here(i: dict) -> bool:
+        if is_release_epic(i):
+            return False  # it closes through merge-release
         if not is_epic_standing(i):
             return True
         if not is_initiative(by_number.get((i.get("parent") or {}).get("number")) or {}):

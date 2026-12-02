@@ -11,6 +11,7 @@ from .config import (
 )
 from .github import GhError, GitHub, WorkItemProvider, _default_runner, _utc_now_marker, with_scan
 from .units import (
+    is_release_epic,
     _parse_marker_ts, cloud_label, current_stage, default_stage, doc_root_for, effective_gates,
     epic_base, forget_initiative_hint, has_label, hint_doc_roots, in_scope, initiative_branch,
     BUGS_EPIC_MARKER, bugs_epic_due, is_bugs_epic, is_epic, is_epic_architected, is_epic_legacy,
@@ -40,7 +41,8 @@ def epic_lacks_phase_tasks(all_issues: list, epic: int) -> bool:
     phase-Tasks, found by exact title, and is not `epic:architected`. Any other child -- a
     pre-filed or reparented Task, a closed superseded issue -- never stands in for them."""
     by_number = {i["number"]: i for i in all_issues}
-    if epic in by_number and is_epic_architected(by_number[epic]):
+    if epic in by_number and (is_epic_architected(by_number[epic])
+                              or is_release_epic(by_number[epic])):
         return False
     titles = {i["title"] for i in all_issues
               if (i.get("parent") or {}).get("number") == epic and not is_epic(i)}
@@ -405,6 +407,9 @@ def decide_next_action(gh: GitHub, epic: int, run_id: Optional[str] = None,
             deferred_by_run_cap.append(step["epic"])
         elif step:
             return step
+    if is_release_epic(epic_issue) and epic_issue["state"] == "OPEN":
+        return {"action": "release-step", "epic": epic, "unit": "epic",
+                "reason": f"Release Epic #{epic}: run `release-step {epic}` and follow it"}
     # A bare Epic run (no Initiative loop above it) still needs its phase-Tasks cut first.
     if (is_epic(epic_issue) and epic_issue["state"] == "OPEN" and not is_epic_standing(epic_issue)
             and not is_epic_architected(epic_issue) and not deferred_by_run_cap

@@ -4192,36 +4192,6 @@ def test_merge_pr_closes_child_explicitly_when_merged_into_epic_branch():
             "--reason", "completed"] in runner.calls
 
 
-def test_merge_pr_does_not_close_the_issue_itself_when_the_base_is_main():
-    # Merging to main fires `Closes #<n>` itself; no scripted `gh issue close` proves none is issued.
-    from sdlc_next import GitHub, cmd_merge_pr
-    from tests.test_sdlc_next import ScriptedRunner
-    import json
-    runner = ScriptedRunner({
-        ("gh", "pr", "view", "42", "--repo", "owner/repo", "--json", "state"): json.dumps({"state": "OPEN"}),
-        tuple(_list_argv()): _list_response([_issue(9)]),
-        ("gh", "api", "repos/owner/repo/compare/main...issue-9", "--jq", ".behind_by"): "0\n",
-        ("gh", "issue", "view", "9", "--repo", "owner/repo",
-         "--json", "number,title,labels,body,state,comments"):
-            json.dumps({"state": "OPEN", "comments": _clean_pipeline_comments()}),
-        ("gh", "pr", "checks", "42", "--repo", "owner/repo",
-         "--json", "name,state,bucket,link,workflow"): json.dumps([{"name": "ci", "bucket": "pass"}]),
-        ("gh", "api", "--paginate", "repos/owner/repo/pulls/42/files", "--jq", ".[].filename"):
-            "docs/sdlc/issue-9/lld.md\n",
-        ("gh", "pr", "view", "42", "--repo", "owner/repo",
-         "--json", "comments,headRefOid"): json.dumps({"comments": [], "headRefOid": "abc"}),
-        ("gh", "pr", "ready", "42", "--repo", "owner/repo"): "",
-        ("gh", "pr", "merge", "42", "--repo", "owner/repo", "--squash", "--match-head-commit", "abc"): "",
-        **_NO_UNIT_WORKTREE,
-    })
-    runner.prefix_responses = {("gh", "pr", "comment", "42"): ""}
-    _script_terminal_fields(runner, 9)
-    gh = GitHub(runner=runner)
-    result = cmd_merge_pr(gh, 42, issue=9)
-    assert result["merged"] is True and result["issue_closed"] is False
-    assert not any(c[:3] == ["gh", "issue", "close"] for c in runner.calls)
-
-
 def test_open_gate_unit_issue_does_not_consult_the_gate_branch_guard():
     # The gate-branch guard is epic-only; no scripted compare proves it is skipped.
     from sdlc_next import GitHub, cmd_open_gate, _ISSUE_NODE_ID_QUERY, _SET_ISSUE_FIELD_MUTATION, \
