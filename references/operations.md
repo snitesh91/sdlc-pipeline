@@ -110,6 +110,14 @@ This is a standing exception to any draft-PR rule in the operator's global `CLAU
 - Never delete the per-issue docs folder after merge.
 - `merge-pr` is the only merge gate (no branch protection). It refuses on a non-passing check, a required suite with neither a passing check nor a fresh attestation, missing pipeline evidence (`missing_evidence`), or a stale base (`behind_base`: `references/parallelism.md`, "Git-conflict handling"). It pins the squash to the head SHA it read (`--match-head-commit`).
 - Pass `--run-id` to `merge-pr` so the terminal count books under this run.
+- **Integration base and release branch.** "`main`" in these references means
+  `pipeline.integrationBase` (default `main`). When `pipeline.releaseBranch` differs from it:
+  - A parentless issue labelled `hotfix` bases on the release branch; every other unit
+    integrates into the integration base.
+  - `merge-pr` into the release branch refuses (`needs_operator`) until the operator says to
+    merge. Ask, then re-run with `--operator-confirmed`. Never pass it on your own judgement.
+  - No ci-local marker goes on a PR into the release branch. The Bash guard blocks `git push`
+    to it.
 
 ## Local-CI attestation
 

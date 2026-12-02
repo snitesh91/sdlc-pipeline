@@ -9,8 +9,9 @@ import re
 from typing import Optional
 
 from .config import (
-    CI_INFRA_FAILURE_PATTERNS, CONFIG, CONFIG_FILENAME, PIPELINE, Runner, _find_config,
-    all_doc_roots, issue_branch,
+    CI_INFRA_FAILURE_PATTERNS, CONFIG, CONFIG_FILENAME, EPIC_BRANCH_PREFIX,
+    INITIATIVE_BRANCH_PREFIX, ISSUE_BRANCH_PREFIX, PIPELINE, Runner, _find_config,
+    all_doc_roots, base_branch, issue_branch, release_guarded,
 )
 from .github import GhError, GitHub, WorkItemProvider, _default_runner, _utc_now_marker
 from .units import cloud_skips_local_cleanup, current_stage, resolve_initiative_profile
@@ -78,8 +79,9 @@ def _base_config_workflows(base_ref: str, runner: "Runner" = None) -> list:
 
 def required_workflows(base_ref: Optional[str] = None) -> tuple:
     """`REQUIRED_WORKFLOWS` plus any entry the base branch's own config adds (a workflow an
-    epic or initiative branch introduced before `main` has it). Local entries win by name."""
-    if not base_ref or base_ref == "main":
+    epic or initiative branch introduced before the integration base has it). Local entries win
+    by name."""
+    if not base_ref or base_ref == base_branch():
         return REQUIRED_WORKFLOWS
     if base_ref not in _BASE_WORKFLOWS_CACHE:
         try:
@@ -238,7 +240,7 @@ def _pr_deferred_suites(gh: WorkItemProvider, head_ref: Optional[str],
     if head and head[0] == "issue" and base and base[0] == "initiative":
         # A suite scoped to `initiative-*` alone never runs on the initiative PR: owed here.
         return tuple(w["suite"] for w in required_workflows(base_ref)
-                     if w["bases"] and _workflow_applies_to_base(w, "main"))
+                     if w["bases"] and _workflow_applies_to_base(w, base_branch()))
     if not (head and head[0] == "epic" and base and base[0] == "initiative"):
         return ()
     try:
@@ -522,6 +524,21 @@ def _infra_hint(pr_number: int) -> str:
             f"then `rerun-checks {pr_number}`.")
 
 
+def check_level(head_ref: Optional[str], base_ref: Optional[str]) -> Optional[dict]:
+    """The first `pipeline.checks` rule matching the PR's head kind (`issue`/`epic`/`initiative`,
+    or `release` for a `release-*` head) and base glob: `{level, command}`; command "" means
+    unit tests of the changed files only. None when no rule matches (behaviour as before)."""
+    prefixes = (("issue", ISSUE_BRANCH_PREFIX), ("epic", EPIC_BRANCH_PREFIX),
+                ("initiative", INITIATIVE_BRANCH_PREFIX), ("release", "release-"))
+    kind = next((k for k, p in prefixes if (head_ref or "").startswith(p)), None)
+    for rule in PIPELINE["checks"]:
+        if (kind and rule.get("head") == kind and base_ref
+                and fnmatch.fnmatchcase(base_ref, rule.get("base") or "*")):
+            return {"level": rule["level"],
+                    "command": PIPELINE["checkLevels"].get(rule["level"], "")}
+    return None
+
+
 def cmd_pr_checks(gh: GitHub, pr_number: int) -> dict:
     view = gh.pr_view(pr_number, "comments,headRefOid,baseRefName")
     checks = apply_deflakes(gh, effective_checks(gh, pr_number), view.get("comments", []),
@@ -540,6 +557,9 @@ def cmd_pr_checks(gh: GitHub, pr_number: int) -> dict:
               "missing_required_workflows": missing, "checks": checks, "infra_suspect": infra}
     if deferred:
         result["deferred_to_initiative"] = list(deferred)
+    if PIPELINE["checks"]:
+        head_ref = gh.pr_view(pr_number, "headRefName").get("headRefName")
+        result["check_level"] = check_level(head_ref, view.get("baseRefName"))
     hints = ([_MISSING_WORKFLOW_HINT] if missing else []) + ([_infra_hint(pr_number)] if infra else [])
     if hints:
         result["hint"] = " ".join(hints)
@@ -711,13 +731,14 @@ def cmd_rerun_checks(gh: GitHub, pr_number: int, failed_only: bool = False) -> d
 
 
 def cmd_merge_pr(gh: GitHub, pr_number: int, issue: int, repo_path: str = ".",
-                 run_id: Optional[str] = None) -> dict:
+                 run_id: Optional[str] = None, operator_confirmed: bool = False) -> dict:
     """Squash-merge the PR after its evidence and checks pass. Refuses (exit 0) when
     behind a base delta that needs re-attest; otherwise carries the attestation forward.
     Idempotent: an already-MERGED PR only gets the post-merge bookkeeping (`recovered`).
     Sets the terminal Stage/Pipeline Status fields on the closed issue.
     `run_id` books the terminal-unit count under that run, not whatever id last wrote the
-    epic's run-state file (which may be a throwaway probe run's)."""
+    epic's run-state file (which may be a throwaway probe run's). A PR into a guarded release
+    branch (`release_guarded`) merges only with `operator_confirmed`."""
     entry = next((i for i in gh.issue_list() if i["number"] == issue), None)
     if entry is not None and current_stage(entry) in DESIGN_STAGE_REVIEW:
         parent = phase_task_parent(gh, issue)
@@ -739,6 +760,11 @@ def cmd_merge_pr(gh: GitHub, pr_number: int, issue: int, repo_path: str = ".",
                 "reason": f"PR #{pr_number} targets `{pr_base}` but #{issue} integrates into "
                           f"`{base}` -- run `retarget-pr {issue} --repo-path <p>`, then "
                           f"`prepare-rework {issue}` and re-run merge-pr"}
+    if release_guarded(base) and not operator_confirmed:
+        return {"pr": pr_number, "issue": issue, "merged": False, "base": base,
+                "needs_operator": True,
+                "reason": f"`{base}` is the release branch: merging into it is the operator's "
+                          f"call -- ask, then re-run with --operator-confirmed"}
     behind = gh.branch_behind_by(issue_branch(issue), base=base)
     carried_forward = {}
     if behind:
@@ -804,9 +830,9 @@ _UNVERIFIED_HINT = ("these suites' workflows are scoped to other bases and nothi
 
 def _unverified_suites(files: list, checks: list, comments: list, head: Optional[str],
                        base: str) -> list:
-    """Suites a PR into a non-`main` base touches whose workflow does not apply to that base
-    and that have neither a passing check nor an attestation at `head`."""
-    if base == "main":
+    """Suites a PR into a base other than the integration base touches whose workflow does not
+    apply to that base and that have neither a passing check nor an attestation at `head`."""
+    if base == base_branch():
         return []
     attested = local_ci_suites_attested(comments, head)
     return sorted({w["suite"] for w in required_workflows(base)
@@ -823,8 +849,8 @@ def _finalize_merged_pr(gh: GitHub, pr_number: int, issue: int, repo_path: str,
     `Merged via` note, run-cap accounting and `cleanup_unit` (worktrees, branches)."""
     view = gh.issue_view(issue)
     issue_closed = view["state"] == "CLOSED"
-    if not issue_closed and base != "main":
-        # `Closes #<n>` only fires on the default branch; a merged-but-open child
+    if not issue_closed and base != base_branch():
+        # `Closes #<n>` only fires on the default branch (the integration base); a merged-but-open child
         # would be re-delegated and block the epic's close.
         gh.issue_close(issue)
         issue_closed = True

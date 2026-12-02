@@ -7,7 +7,7 @@ from typing import Optional
 from .config import (
     DEV_LANE_PARALLELISM, GATE_PENDING_STATUSES, LABELS, MAX_TASKS_PER_RUN, PIPELINE, PRODUCT_WIP_CAP,
     PR_REVIEW_PARALLELISM, RESUME_LIVE_WINDOW_MINUTES, REVIEW_ENTRY_STAGES, Runner,
-    issue_branch,
+    base_branch, issue_branch,
 )
 from .github import GhError, GitHub, WorkItemProvider, _default_runner, _utc_now_marker, with_scan
 from .units import (
@@ -593,7 +593,7 @@ def sync_initiative_if_due(gh: GitHub, entry: dict, run_id: str, repo_path: str 
     if head is None:
         return {"skipped": f"origin/{branch} does not exist yet (the first Epic's "
                            f"cut-phase-tasks creates it)"}
-    main_sha = _origin_sha(repo_path, "main", runner)
+    main_sha = _origin_sha(repo_path, base_branch(), runner)
     state = run_cap_state(n, run_id)
     last = state.get("initiative_sync") or {}
     if last.get("conflict") and last.get("main") == main_sha and last.get("initiative") == head:
@@ -605,7 +605,7 @@ def sync_initiative_if_due(gh: GitHub, entry: dict, run_id: str, repo_path: str 
     if due is None:
         return {"synced": False, "due": None, "branch": branch,
                 "reason": "not due: this run already synced it and main is unmoved"}
-    result = cmd_sync_branch(gh, repo_path, n, "initiative", runner=runner, base="main")
+    result = cmd_sync_branch(gh, repo_path, n, "initiative", runner=runner, base=base_branch())
     _fetch_origin(repo_path, runner)
     record = {"main": main_sha, "initiative": _origin_sha(repo_path, branch, runner),
               "at": _utc_now_marker()}

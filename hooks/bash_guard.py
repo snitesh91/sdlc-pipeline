@@ -44,7 +44,8 @@ GH_API_OPTS_WITH_VALUE = {"-X", "--method", "-H", "--header", "-f", "--raw-field
                           "--hostname", "--cache", "-p", "--preview"}
 
 # Control-plane commands a stage agent may run; everything else is the orchestrator's.
-READ_ONLY_COMMANDS = {"show-config", "doc-root", "lld-section", "pairing-counts", "pr-checks", "cite",
+READ_ONLY_COMMANDS = {"show-config", "doc-root", "lld-section", "pairing-counts", "pr-checks",
+                      "check-level", "cite",
                       "verify-citations", "audit-issues", "check-gate",
                       "check-initiative-closeable", "initiative-profile"}
 ROLE_COMMANDS = {
@@ -97,6 +98,7 @@ REASONS = {
     "pr close": "Closing a pipeline PR is the operator's call; report it instead.",
     "worktree add": f"Use {SDLC} start-stage <n> --role <r> (or worktree-add <n>); a pr-review worktree is {SDLC} review-worktree-add <n>.",
     "push force": "Force-push is blocked: stop and report the rejected push; only the operator may overwrite a branch.",
+    "push release": "Pushing to the release branch (`pipeline.releaseBranch`) is blocked: it changes only through a reviewed PR the operator merges (merge-pr --operator-confirmed).",
     "rebase": f"Never rebase a pipeline branch: use {SDLC} sync-branch <n> (merges the base).",
     "orchestrator-only": "That control-plane command is the orchestrator's: report it in your "
                          "SDLC-RESULT/handoff; the orchestrator runs it.",
@@ -293,7 +295,15 @@ def _git_sub(args: list):
     return (args[i], args[i + 1:]) if i < len(args) else (None, [])
 
 
-def check_git(args: list):
+def _pushes_to(rest: list, branch: str) -> bool:
+    """Whether a `git push` refspec names `branch` as its destination.
+    shortcut: a bare `git push` (current branch, upstream) is not resolved; upgrade if one slips."""
+    refs = {branch, f"refs/heads/{branch}"}
+    pos = [a for a in rest if not a.startswith("-")]
+    return any(r.lstrip("+").rsplit(":", 1)[-1] in refs for r in pos[1:])
+
+
+def check_git(args: list, release: str = ""):
     sub, rest = _git_sub(args)
     if sub == "rebase":
         return "rebase"
@@ -311,6 +321,8 @@ def check_git(args: list):
                 return "push force"
             if a.startswith("+"):
                 return "push force"
+        if release and _pushes_to(rest, release):
+            return "push release"
     return None
 
 
@@ -438,9 +450,10 @@ def branch_prefixes(config: dict) -> tuple:
             b.get("initiativePrefix", "initiative-"))
 
 
-def verdict(command: str, role: str = "", prefixes=DEFAULT_BRANCH_PREFIXES):
+def verdict(command: str, role: str = "", prefixes=DEFAULT_BRANCH_PREFIXES, release: str = ""):
     """The REASONS key for the first denied segment, or None to allow.
-    `role` is the calling `sdlc:<role>` agent's role ("" on the main thread)."""
+    `role` is the calling `sdlc:<role>` agent's role ("" on the main thread); `release` the
+    guarded release branch ("" when unguarded)."""
     for seg in segments(command):
         words = leading_words(seg)
         if not words:
@@ -452,13 +465,13 @@ def verdict(command: str, role: str = "", prefixes=DEFAULT_BRANCH_PREFIXES):
             elif key == "pr merge" and not role and operator_merge(words[1:], prefixes):
                 key = None
         elif words[0] == "git":
-            key = check_git(words[1:])
+            key = check_git(words[1:], release)
         elif words[0] == "eval":
-            key = verdict(" ".join(words[1:]), role, prefixes)
+            key = verdict(" ".join(words[1:]), role, prefixes, release)
         elif words[0] in SHELLS:
             script = next((words[j + 1] for j in range(1, len(words) - 1)
                            if re.fullmatch(r"-[a-z]*c[a-z]*", words[j])), None)
-            key = verdict(script, role, prefixes) if script else None
+            key = verdict(script, role, prefixes, release) if script else None
         else:
             key = None
         if not key and control_plane_command(words) == "mark-issue-closed":
@@ -468,6 +481,13 @@ def verdict(command: str, role: str = "", prefixes=DEFAULT_BRANCH_PREFIXES):
         if key:
             return key
     return None
+
+
+def guarded_release(config: dict) -> str:
+    """`pipeline.releaseBranch` when it differs from `pipeline.integrationBase`, else ""."""
+    p = config.get("pipeline") or {}
+    release = p.get("releaseBranch", "main")
+    return release if release != p.get("integrationBase", "main") else ""
 
 
 def run_live_seconds(config: dict) -> float:
@@ -504,7 +524,7 @@ def main() -> int:
               "(guard.mainThread=run-live; a run without --run-id writes none)", file=sys.stderr)
         return 0
     try:
-        key = verdict(command, role, branch_prefixes(config))
+        key = verdict(command, role, branch_prefixes(config), guarded_release(config))
     except ValueError:  # unbalanced quotes etc. -- let the shell report it
         return 0
     if key:
