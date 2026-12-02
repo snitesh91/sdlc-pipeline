@@ -11,7 +11,7 @@ from typing import Callable, Optional
 
 from .config import (
     CONFIG, EPIC_BRANCH_PREFIX, INITIATIVE_BRANCH_PREFIX, ISSUE_BRANCH_PREFIX, PIPELINE,
-    PIPELINE_STATUS_FIELD_NAMES, Runner,
+    PIPELINE_STATUS_FIELD_NAMES, Runner, base_branch,
 )
 from .github import (
     GhError, GitHub, WorkItemProvider, _default_runner, _utc_now_marker, focus_issues,
@@ -23,7 +23,7 @@ from .units import (
     sort_key, task_local_reason,
 )
 from .evidence import _NEEDS_HUMAN_REASON, integration_base, integration_base_in, unit_branch
-from .run_state import _run_state_dir, record_terminal_unit
+from .run_state import _run_state_dir, record_terminal_unit, release_in_flight
 from .plugin_version import worktree_path_for_branch
 from .worktrees import (
     _docker_cleanup_enabled, _landed, _remote_heads, _remote_heads_shared,
@@ -46,6 +46,7 @@ def cmd_mark_blocked(gh: GitHub, issue: int, dep: int, repo_path: str = ".") -> 
             raise
     gh.set_pipeline_status_field(issue, "todo")
     gh.issue_comment(issue, f"⏸️ Blocked — waiting on #{dep} to merge.")
+    release_in_flight(issue)
     return {"issue": issue, "status": "blocked", "on": dep,
             **_release_parked_unit(issue, repo_path, gh._run)}
 
@@ -63,6 +64,7 @@ def cmd_mark_needs_human(gh: GitHub, issue: int, reason: str, repo_path: str = "
     if classifier_denied:
         return {"issue": issue, "status": "needs-human", "classifier_denied": classifier_denied,
                 "resumes": "on the next run (a new --run-id); the worktree is kept"}
+    release_in_flight(issue)
     return {"issue": issue, "status": "needs-human",
             **_release_parked_unit(issue, repo_path, gh._run)}
 
@@ -247,7 +249,7 @@ def cleanup_unit(gh: GitHub, number: int, unit: str = "issue", repo_path: str = 
                 cache["base"] = None
         heads = [p["headRefOid"] for p in (prs() or [])
                  if p.get("state") == "MERGED" and p.get("headRefOid")]
-        return heads + [f"refs/remotes/origin/{b}" for b in dict.fromkeys([cache["base"], "main"])
+        return heads + [f"refs/remotes/origin/{b}" for b in dict.fromkeys([cache["base"], base_branch()])
                         if b]
 
     out: dict = {"branch": branch}
@@ -423,7 +425,7 @@ def sweep_units(gh: GitHub, repo_path: str = ".", runner: Optional[Runner] = Non
         if issue["state"] != "CLOSED":
             skipped_open.append(n)
             continue
-        base = ("main" if unit == "initiative" else epic_base_in(by_number, n) if unit == "epic"
+        base = (base_branch() if unit == "initiative" else epic_base_in(by_number, n) if unit == "epic"
                 else integration_base_in(by_number, n))
         units.append({"issue": n, "unit": unit,
                       **cleanup_unit(gh, n, unit, repo_path, runner, base=base, dry_run=dry_run)})

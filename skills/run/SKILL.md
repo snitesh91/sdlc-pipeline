@@ -24,12 +24,13 @@ All under `${CLAUDE_PLUGIN_ROOT}/references/`.
 | `parallelism.md` | More than one unit at once; a stack-building stage; a git conflict; an agent dying mid-stage; worktree mechanics; a `development` fan-out hand-back |
 | `gates.md` | Opening, passing, skipping a gate; gate feedback; deciding a gate in session |
 | `rework.md` | A review finding, a reported ambiguity, a possible valve trip, a replacement agent |
-| `stage-playbooks.md` | Delegating any stage (every stage agent reads it) |
+| `stage-playbooks.md` | Delegating any stage (every stage agent reads it); what you decide vs ask the operator |
 | `design-doc-rules.md` | `product.md`/`architecture.md` content; scope alignment |
 | `test-scope.md` | Writing a `development`/`pr-review` brief or a reconcile |
 | `verification-rules.md` | How a claim is proven (sweeps, positive controls, local stack only) |
 | `review-rules.md` / `review-fanout.md` | Shared review rules / review fan-out |
 | `epics.md` | Profiles, phase-Tasks, footprints, deviation, epic close, board status |
+| `releases.md` | An Epic labelled `release`: shipping the integration base to the release branch |
 | `operations.md` | Token/repo access, issue fields, auto-merge, local-CI attestation, auto-mode denials |
 | `continuous-mode.md` | Unattended looping |
 | `cloud-mode.md` | Every cloud session (read "Cloud-first runs" at start); `placement_mismatch`; cloud hand-off, a cloud run, its GitHub access; `humanChannel: "session"`; `launch-cloud-epics`, `cloud-status` |
@@ -191,7 +192,8 @@ can move ("A cloud run").
 
 ## What you decide, and what you take to the operator
 
-- **During `development` and `pr-review`, apply the recommended fix yourself.**
+- **What you decide and what you ask:** `references/stage-playbooks.md`, "Decide or ask". Apply
+  the recommended option yourself on everything it lists as yours.
 - **How you ask** follows `pipeline.humanChannel` (`references/cloud-mode.md`, "Human channel").
 - **Ask crisply.** Each question stands alone: one line of context (unit, what it blocks), the
   question in plain words, and 2–4 options with the recommended one first and its trade-off in
@@ -238,6 +240,7 @@ python3 "$SDLC" next-action <epic> --run-id "$RUN_ID" --sync-epic
 | `finish-lld` | `finish-lld <issue> --epic <epic> --repo-path <p>` |
 | `cut-phase-tasks` | `cut-phase-tasks <epic> --repo-path <p>`, then Step 1 |
 | `run-epic` | Run that Epic's Step 1–3 loop inline, same run-id, then Step 1 on the Initiative |
+| `release-step` | Release Epic: `release-step <epic>` and follow it (`references/releases.md`); never `close-epic` |
 | `launch-cloud-epics` | `launch-cloud-epic <epic>` for each in `epics` (on `launch_in_session`: `references/cloud-mode.md`, "Cloud-first runs"), then Step 1 |
 | `stop-at-cap` | Finish in-flight units, then stop ("Stop at the run cap") |
 | `none` + `refused: true` | Another run holds this Epic. Start nothing, run no end check; relay `reason` and ask the operator (`--take-over` only on their word) |

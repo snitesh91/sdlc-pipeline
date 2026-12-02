@@ -9,7 +9,9 @@ import time
 from datetime import datetime, timezone
 from typing import Callable, Optional, Union
 
-from .config import EPIC_BRANCH_PREFIX, PIPELINE, Runner, issue_branch
+from .config import (
+    EPIC_BRANCH_PREFIX, PIPELINE, Runner, base_branch, issue_branch, release_guarded,
+)
 from .github import GhError, GitHub, _default_runner, _is_real_runner
 from .units import epic_base
 from .evidence import integration_base, unit_branch
@@ -128,7 +130,11 @@ def cmd_worktree_add(gh: GitHub, number: int, unit: str = "issue", repo_path: st
     path = worktree_path(unit, number)
     existing = worktree_path_for_branch(branch, runner=runner, base_repo=repo_path)
     if existing:
-        return _with_scratch(_resume_live_worktree(existing, branch, repo_path, runner))
+        resumed = _resume_live_worktree(existing, branch, repo_path, runner)
+        if resumed.get("origin_missing") and unit in ("epic", "initiative"):
+            resumed = _rebase_orphaned_shared_branch(gh, number, unit, resumed, repo_path,
+                                                     runner)
+        return _with_scratch(resumed)
     _fetch_origin(repo_path, runner)
     on_origin = runner(["git", "-C", repo_path, "branch", "-r", "--list",
                         f"origin/{branch}"]).strip()
@@ -140,9 +146,9 @@ def cmd_worktree_add(gh: GitHub, number: int, unit: str = "issue", repo_path: st
         synced = {"synced_to_origin": True, "behind_before": None}
     else:
         if base is None:
-            base_branch = integration_base(gh, number, unit)
-            ensure_integration_base(gh, repo_path, base_branch, runner)
-            base = f"origin/{base_branch}"
+            unit_base = integration_base(gh, number, unit)
+            ensure_integration_base(gh, repo_path, unit_base, runner)
+            base = f"origin/{unit_base}"
         _add_fresh_worktree(repo_path, path, branch, base, runner)
         if unit in ("epic", "initiative"):
             # An epic (or initiative) branch is shared: every branch-writing command resolves it
@@ -155,19 +161,53 @@ def cmd_worktree_add(gh: GitHub, number: int, unit: str = "issue", repo_path: st
                           "resumed": resumed, **synced})
 
 
-def ensure_integration_base(gh: GitHub, repo_path: str, base_branch: str,
+def _rebase_orphaned_shared_branch(gh: GitHub, number: int, unit: str, result: dict,
+                                   repo_path: str, runner: Runner) -> dict:
+    """A live epic/initiative worktree whose branch is gone from origin is an old copy: move
+    it to the latest integration base and push that, never the old copy. A copy holding
+    commits the base lacks (or uncommitted changes) refuses: those commits are kept on a
+    `<branch>-stale-<sha>` ref for the operator to inspect."""
+    path, branch = result["path"], result["branch"]
+    if runner(["git", "-C", path, "status", "--porcelain"]).strip():
+        return {**result, "refused": True,
+                "reason": f"{branch} is gone from origin and its live worktree {path} has "
+                          f"uncommitted changes -- commit or discard them, then re-run"}
+    target = integration_base(gh, number, unit)
+    ensure_integration_base(gh, repo_path, target, runner)
+    base = f"origin/{target}"
+    if _rev_count(path, f"{base}..{branch}", runner):
+        # Real work (e.g. a first push that failed) or a stale copy: only a person can tell.
+        sha = runner(["git", "-C", path, "rev-parse", "--short", "HEAD"]).strip()
+        backup = f"{branch}-stale-{sha}"
+        runner(["git", "-C", path, "branch", "-f", backup, "HEAD"])
+        return {**result, "refused": True, "stale_backup": backup,
+                "reason": f"{branch} is gone from origin but its live worktree {path} holds "
+                          f"commits {base} lacks (kept on `{backup}`): push it if it is real "
+                          f"work, else remove the worktree, then re-run"}
+    runner(["git", "-C", path, "reset", "--hard", base])
+    _run_retry_transient(["git", "-C", path, "push", "origin",
+                          f"refs/heads/{branch}:refs/heads/{branch}"], runner)
+    return {**result, "origin_missing": False, "base": base,
+            "rebased_to_base": True, "synced_to_origin": True}
+
+
+def ensure_integration_base(gh: GitHub, repo_path: str, unit_base: str,
                             runner: Runner = _default_runner) -> None:
     """Make a unit's integration base exist on origin. A pre-existing Epic (a standing one's
     first child) may have no branch yet: cut it from its own base (`initiative-<i>`, stood
-    up first, or `main`)."""
-    if base_branch == "main" or origin_branch_exists(repo_path, base_branch, runner=runner):
+    up first, or the integration base)."""
+    root = base_branch()
+    if unit_base == root or origin_branch_exists(repo_path, unit_base, runner=runner):
         return
-    cut_from = "main"
-    if base_branch.startswith(EPIC_BRANCH_PREFIX):
-        cut_from = epic_base(gh, int(base_branch[len(EPIC_BRANCH_PREFIX):]))
-        if cut_from != "main":
+    if release_guarded(unit_base):
+        raise GhError(f"the release branch `{unit_base}` is missing on origin: the operator "
+                      f"creates it by hand; the pipeline never pushes it")
+    cut_from = root
+    if unit_base.startswith(EPIC_BRANCH_PREFIX):
+        cut_from = epic_base(gh, int(unit_base[len(EPIC_BRANCH_PREFIX):]))
+        if cut_from != root:
             ensure_branch_on_origin(repo_path, cut_from, runner=runner)
-    ensure_branch_on_origin(repo_path, base_branch, base=cut_from, runner=runner)
+    ensure_branch_on_origin(repo_path, unit_base, base=cut_from, runner=runner)
 
 
 def _with_scratch(result: dict) -> dict:
@@ -736,16 +776,21 @@ def origin_branch_exists(repo_path: str, branch: str, runner: Runner = _default_
         return False
 
 
-def ensure_branch_on_origin(repo_path: str, branch: str, base: str = "main",
+def ensure_branch_on_origin(repo_path: str, branch: str, base: Optional[str] = None,
                             runner: Runner = _default_runner) -> str:
     """Make `origin/<branch>` exist before writing to it. Returns `"exists"`,
-    `"pushed-local"` (local ref pushed as-is) or `"created"` (cut from `origin/<base>`)."""
+    `"pushed-local"` (a local ref that holds `origin/<base>`, pushed as-is) or `"created"`
+    (cut from `origin/<base>`)."""
+    base = base or base_branch()
     _fetch_origin(repo_path, runner)
     if origin_branch_exists(repo_path, branch, runner=runner):
         return "exists"
     try:
         runner(["git", "-C", repo_path, "rev-parse", "--verify", "--quiet",
                 f"refs/heads/{branch}"])
+        # A local ref missing the base's latest commits is an old copy: never push it.
+        runner(["git", "-C", repo_path, "merge-base", "--is-ancestor",
+                f"refs/remotes/origin/{base}", f"refs/heads/{branch}"])
         source, outcome = f"refs/heads/{branch}", "pushed-local"
     except GhError:
         source, outcome = f"refs/remotes/origin/{base}", "created"

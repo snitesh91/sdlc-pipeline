@@ -110,6 +110,14 @@ This is a standing exception to any draft-PR rule in the operator's global `CLAU
 - Never delete the per-issue docs folder after merge.
 - `merge-pr` is the only merge gate (no branch protection). It refuses on a non-passing check, a required suite with neither a passing check nor a fresh attestation, missing pipeline evidence (`missing_evidence`), or a stale base (`behind_base`: `references/parallelism.md`, "Git-conflict handling"). It pins the squash to the head SHA it read (`--match-head-commit`).
 - Pass `--run-id` to `merge-pr` so the terminal count books under this run.
+- **Integration base and release branch.** "`main`" in these references means
+  `pipeline.integrationBase` (default `main`). When `pipeline.releaseBranch` differs from it:
+  - A parentless issue labelled `hotfix` bases on the release branch; every other unit
+    integrates into the integration base.
+  - `merge-pr` into the release branch refuses (`needs_operator`) until the operator says to
+    merge. Ask, then re-run with `--operator-confirmed`. Never pass it on your own judgement.
+  - No ci-local marker goes on a PR into the release branch. The Bash guard blocks `git push`
+    to it.
 
 ## Local-CI attestation
 
@@ -138,7 +146,7 @@ This is a standing exception to any draft-PR rule in the operator's global `CLAU
 
 ## A flaky spec: re-run only the failed specs
 
-When a required suite fails on specs the diff cannot reach, run `rerun-checks <pr> --failed-only`, never a whole-job rerun. It reads the failed spec files from each red job's log, dispatches that workflow on the PR head branch with only those specs, and posts a `sdlc:deflake` marker on the PR. A workflow whose failure names no spec (setup, build) comes back in `not_deflakable`: read `ci-failure-summary`. The workflow needs a `workflow_dispatch` `specs` input and a `run-name` of `deflake: <specs>`; the gate matches the run to the suite by its workflow file.
+When a required suite fails on specs the diff cannot reach, run `rerun-checks <pr> --failed-only`, never a whole-job rerun. It reads the failed spec files from each red job's log, dispatches that workflow on the PR head branch with only those specs, and posts a `sdlc:deflake` marker on the PR. A workflow whose failure names no spec (setup, build) comes back in `not_deflakable`: read `ci-failure-summary`. A workflow whose red jobs were all cancelled is re-run whole and listed in `rerun`; read `pr-checks` once it finishes. The workflow needs a `workflow_dispatch` `specs` input and a `run-name` of `deflake: <specs>`; the gate matches the run to the suite by its workflow file.
 
 `pr-checks`, `merge-pr` and `close-epic` count the suite green once that dispatch passes on the same head; the check shows `(deflaked)` with its `deflaked_specs`. A new push needs a fresh run. File one flake `Bug` per deflaked spec (`references/rework.md`, "Where a finding this unit will not fix goes"), with the failing test, its error and the PR. A spec that fails its re-run is a real failure: route it as rework.
 

@@ -10,7 +10,8 @@ from typing import Callable, Optional
 from .config import (
     CONFIG, CONFIG_FILENAME, DOC_ROOT, GATE_PENDING_STATUSES, INITIATIVE_BRANCH_PREFIX, LABELS,
     PIPELINE, PIPELINE_STATUS_FIELD_NAMES, PRIORITY_RANK, PRODUCT_WIP_CAP, STAGE_FIELD_NAMES,
-    _INITIATIVE_PROFILE_DEFAULTS, _PROFILE_TOGGLE_DEFAULTS, _find_config, doc_root_rules,
+    _INITIATIVE_PROFILE_DEFAULTS, _PROFILE_TOGGLE_DEFAULTS, _find_config, base_branch,
+    doc_root_rules,
 )
 from .github import GhError, WorkItemProvider, get_work_item_provider
 
@@ -170,8 +171,19 @@ def initiative_of_in(issues: dict, number: int) -> Optional[dict]:
 BUGS_EPIC_MARKER = "<!-- sdlc:bugs-epic -->"
 
 
+def is_release_epic(issue: dict) -> bool:
+    """An Epic labelled `release`: driven by `release-step`, never phased or closed by close-epic."""
+    return is_epic(issue) and has_label(issue, LABELS["release"])
+
+
 def is_bugs_epic(issue: dict) -> bool:
     return is_epic(issue) and BUGS_EPIC_MARKER in (issue.get("body") or "")
+
+
+def manual_check_waits_on(epic: dict, child: dict) -> bool:
+    """A Bugs Epic's local manual-check Task waits for the operator; it never holds the Epic
+    (or its Initiative) open."""
+    return is_bugs_epic(epic) and has_label(child, LABELS["manualCheck"])
 
 
 def bugs_epic_of_in(issues: dict, initiative: int) -> Optional[dict]:
@@ -207,16 +219,16 @@ def epic_initiative_branch_in(issues: dict, epic: int) -> Optional[str]:
 
 def epic_base_in(issues: dict, epic: int) -> str:
     """Where an Epic's branch is cut from, synced with and closes into: its opted-in
-    Initiative's branch, else `main`."""
-    return epic_initiative_branch_in(issues, epic) or "main"
+    Initiative's branch, else the integration base."""
+    return epic_initiative_branch_in(issues, epic) or base_branch()
 
 
 def epic_base(gh: "WorkItemProvider", epic: int, issues: Optional[list] = None) -> str:
-    """`epic_base_in`, reading the issue list when `issues` is not given; `main`, looking
-    nothing up, when no Initiative can own a branch. A failed issue-list read raises: it never
-    falls back to `main` (nor to a branch)."""
+    """`epic_base_in`, reading the issue list when `issues` is not given; the integration base,
+    looking nothing up, when no Initiative can own a branch. A failed issue-list read raises: it
+    never falls back to the base (nor to a branch)."""
     if not initiative_branch_possible():
-        return "main"
+        return base_branch()
     return epic_base_in({i["number"]: i for i in (issues if issues is not None
                                                   else gh.issue_list())}, epic)
 

@@ -53,11 +53,12 @@ def test_merge_pr_closes_a_standing_child_merged_into_the_initiative_branch(opte
     assert out["issue_closed"] is True and gh.issues[12]["state"] == "CLOSED"
 
 
-def test_merge_pr_leaves_closing_a_main_merge_to_github(opted_in, monkeypatch):
-    """Positive control: on the default branch (a parentless hotfix) `Closes #n` closes it."""
+def test_merge_pr_closes_a_main_merge_too(opted_in, monkeypatch):
+    """v0.4.8: the integration base need not be GitHub's default branch, so `Closes #n` may not
+    fire; the merge closes the issue itself on every base (idempotent)."""
     gh = FakeGh([{"number": 12, "labels": ["type:task"], "stage": "development"}])
     out = _finalize(gh, monkeypatch, s.integration_base(gh, 12))
-    assert out["issue_closed"] is False and gh.issues[12]["state"] == "OPEN"
+    assert out["issue_closed"] is True and gh.issues[12]["state"] == "CLOSED"
 
 
 # --- 3. close-epic scopes suites to the epic PR's own (complete) file list --------------

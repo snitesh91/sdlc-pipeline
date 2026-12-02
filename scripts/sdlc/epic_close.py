@@ -4,11 +4,12 @@ from __future__ import annotations
 import re
 from typing import Callable, Optional
 
-from .config import PIPELINE, Runner, all_doc_roots, issue_branch
+from .config import PIPELINE, Runner, all_doc_roots, base_branch, issue_branch, release_guarded
 from .github import GhError, GitHub, _default_runner, _utc_now_marker
 from .units import (
+    is_release_epic,
     epic_base, initiative_branch, initiative_branch_possible, initiative_of_in, is_epic,
-    is_initiative,
+    is_initiative, manual_check_waits_on,
     resolve_initiative_profile, resolve_profile,
 )
 from .evidence import (
@@ -379,11 +380,12 @@ def cmd_prepare_epic_tree(epic: int, repo_path: str = ".", runner: Runner = _def
 
 def _sync_initiative_for_close(gh: GitHub, repo_path: str, initiative: int,
                                runner: Runner) -> dict:
-    """Merge `main` into `initiative-<i>` (clean merges only) before an Epic closes into it,
-    so the epic PR's CI sees main's fixes. A conflict is reported, never forced."""
+    """Merge the integration base into `initiative-<i>` (clean merges only) before an Epic
+    closes into it, so the epic PR's CI sees the base's fixes. A conflict is reported, never
+    forced."""
     try:
         out = cmd_sync_branch(gh, repo_path, initiative, unit="initiative", runner=runner,
-                              base="main")
+                              base=base_branch())
     except GhError as exc:
         return {"initiative": initiative, "synced": False, "error": True, "reason": str(exc)}
     return {k: v for k, v in out.items() if k != "issue"} | {"initiative": initiative}
@@ -411,6 +413,9 @@ def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
     if operator_override is not None and not operator_override.strip():
         raise GhError("--operator-override needs --reason \"<why>\"")
     detail = gh.issue_view(epic)
+    if is_release_epic(detail):
+        return {"epic": epic, "merged": False,
+                "reason": f"#{epic} is a Release Epic: use `merge-release {epic}`, never close-epic"}
     branch = epic_branch(epic)
     all_issues = gh.issue_list()
     # A standing Epic (closes: false) closes only under an Initiative (its Bugs Epic); a
@@ -427,7 +432,7 @@ def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
     base = epic_base(gh, epic, all_issues)
     deferred: tuple = ()
     initiative = None
-    if base != "main":
+    if base != base_branch():
         by_number = {i["number"]: i for i in all_issues}
         initiative = initiative_of_in(by_number, epic)
         deferred = tuple(resolve_initiative_profile(initiative)["deferSuites"])
@@ -438,7 +443,8 @@ def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
         return _finish_epic_close(gh, epic, detail, merged_prs[0]["number"], children,
                                   all_issues, repo_path, runner, {"recovered": True, **target},
                                   base=base)
-    open_children = [c["number"] for c in children if c["state"] != "CLOSED"]
+    open_children = [c["number"] for c in children if c["state"] != "CLOSED"
+                     and not manual_check_waits_on(detail, c)]
     if open_children:
         return {"epic": epic, "merged": False, "open_children": open_children,
                 "reason": f"{len(open_children)} child issue(s) still open: "
@@ -459,7 +465,7 @@ def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
                     "reason": cleaned["worktree_clean"]["reason"]}
         return None
 
-    if base != "main":
+    if base != base_branch():
         # An Epic cut before its Initiative opted in: stand the initiative branch up first.
         ensure_branch_on_origin(repo_path, base, runner=runner)
     verifying = bool(_close_epic_exploratory_problems(gh, epic, branch, carry_forward, base))
@@ -558,8 +564,8 @@ def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
             base=base, head=branch,
             title=f"{detail['title']} — epic integration (#{epic})",
             body=f"Integration of every child of #{epic}"
-                 + (f" into `{base}` (the Initiative's branch; it reaches `main` at "
-                    f"initiative close)" if base != "main" else "")
+                 + (f" into `{base}` (the Initiative's branch; it reaches `{base_branch()}` at "
+                    f"initiative close)" if base != base_branch() else "")
                  + f".\n\nCloses #{epic}" + (f"\n\n{CI_LOCAL_MARKER}" if ci_local else ""),
             draft=True)
         if ci_local:
@@ -609,7 +615,7 @@ def cmd_land_epic(gh: GitHub, epic: int, repo_path: str = ".",
         return {"epic": epic, "landed": False,
                 "reason": f"#{epic} sits under an Initiative -- it closes into the initiative "
                           f"branch with close-epic once its sibling Epics closed"}
-    branch, base = epic_branch(epic), "main"
+    branch, base = epic_branch(epic), base_branch()
     # The merge deletes `epic-<n>` (delete_branch_on_merge) and GitHub retargets open child
     # PRs to main: land only between children.
     into = sorted(p["number"] for p in gh.prs_into_branch(branch))
@@ -674,8 +680,9 @@ CI_LOCAL_MARKER = "<!-- sdlc:ci-local -->"
 
 def _ci_local(base: str) -> bool:
     """Whether a cloud session's epic PR into `base` runs its CI in session: a required suite
-    there is `attestable: "cloud"` (references/cloud-mode.md, "CI in a cloud run")."""
-    return remote_session() and any(
+    there is `attestable: "cloud"` (references/cloud-mode.md, "CI in a cloud run"). Never into
+    a guarded release branch: its PR always runs the repo's own CI."""
+    return remote_session() and not release_guarded(base) and any(
         w.get("attestable") == "cloud" and _workflow_applies_to_base(w, base)
         for w in required_workflows(base))
 
@@ -935,7 +942,7 @@ def initiative_unlanded_commits(gh: GitHub, initiative: int) -> list:
     """Shas on `origin/initiative-<i>` that `main` lacks (one GitHub compare, capped at 250);
     `[]` when the branch does not exist. Any other read error raises."""
     try:
-        return gh.branch_commits("main", initiative_branch(initiative))
+        return gh.branch_commits(base_branch(), initiative_branch(initiative))
     except GhError as e:
         if "HTTP 404" in str(e) or "Not Found" in str(e):
             return []
@@ -992,9 +999,9 @@ def initiative_scaffolding(gh: GitHub, initiative: int, repo_path: str = ".",
     needles = (initiative_branch(initiative), "Initiative close")
     hits: list = []
     try:
-        _run_retry_transient(["git", "-C", repo_path, "fetch", "origin", "main"], runner)
+        _run_retry_transient(["git", "-C", repo_path, "fetch", "origin", base_branch()], runner)
         out = runner(["git", "-C", repo_path, "grep", "-n", "-I", "-F",
-                      *[a for n in needles for a in ("-e", n)], "origin/main", "--"])
+                      *[a for n in needles for a in ("-e", n)], f"origin/{base_branch()}", "--"])
     except GhError:
         out = ""  # git grep exits 1 on no match
     roots = tuple(f"{r}/" for r in all_doc_roots())
@@ -1059,7 +1066,7 @@ def _initiative_pr_evidence(gh: GitHub, initiative_issue: dict, pr: int) -> dict
     comments = view.get("comments", [])
     checks = apply_deflakes(gh, gh.pr_checks(pr), comments, head)
     files = gh.pr_files(pr)
-    status, missing = merge_gate_status(files, checks, comments, head, "main")
+    status, missing = merge_gate_status(files, checks, comments, head, base_branch())
     attested = local_ci_suites_attested(comments, head)
     cloud_attested = local_ci_suites_attested(comments, head, cloud_only=True)
     close_suites = resolve_initiative_profile(initiative_issue)["closeSuites"]
@@ -1092,21 +1099,22 @@ def cmd_open_initiative_pr(gh: GitHub, initiative: int, repo_path: str = ".",
         return {"initiative": initiative, "opened": False, "pr": landing["pr"], "landed": True,
                 "reason": f"`{branch}` already reached main via PR #{landing['pr']} -- "
                           f"nothing to open; run initiative-close next"}
-    sync = cmd_sync_branch(gh, repo_path, initiative, "initiative", runner=runner, base="main")
+    sync = cmd_sync_branch(gh, repo_path, initiative, "initiative", runner=runner,
+                           base=base_branch())
     if not sync.get("synced"):
         return {"initiative": initiative, "opened": False, "branch": branch, "sync": sync,
                 "reason": sync.get("reason") or (
                     f"`{branch}` conflicts with main ({', '.join(sync.get('conflicting_files', []))})"
                     f" -- resolve it in `worktree-add {initiative} --unit initiative`'s tree, "
                     f"push, then re-run open-initiative-pr")}
-    ci_local = _ci_local("main")
+    ci_local = _ci_local(base_branch())
     if landing["state"] == "open":
         pr, created = landing["pr"], False
         if ci_local:
             _mark_ci_local(gh, pr)
     else:
         pr = gh.pr_create(
-            base="main", head=branch,
+            base=base_branch(), head=branch,
             title=f"{initiative_issue['title']} — initiative integration (#{initiative})",
             body=(f"Every Epic of Initiative #{initiative} "
                   f"({', '.join(f'#{n}' for n in epics)}), integrated on `{branch}`.\n\n"
@@ -1136,7 +1144,7 @@ def cmd_merge_initiative_pr(gh: GitHub, initiative: int, repo_path: str = ".",
     landing = initiative_landing(gh, initiative)
     branch = landing["branch"]
     if landing["landed"]:
-        cleanup = cleanup_unit(gh, initiative, "initiative", repo_path, runner, base="main")
+        cleanup = cleanup_unit(gh, initiative, "initiative", repo_path, runner, base=base_branch())
         return _with_warnings({"initiative": initiative, "merged": True, "recovered": True,
                                "pr": landing["pr"], "branch": branch, "cleanup": cleanup}, cleanup)
     if landing["state"] != "open":
@@ -1144,7 +1152,7 @@ def cmd_merge_initiative_pr(gh: GitHub, initiative: int, repo_path: str = ".",
                 "reason": f"no open PR `{branch}` -> main -- run "
                           f"`open-initiative-pr {initiative} --repo-path <p>` first"}
     pr = landing["pr"]
-    behind = gh.branch_behind_by(branch, base="main")
+    behind = gh.branch_behind_by(branch, base=base_branch())
     if behind:
         return {"initiative": initiative, "merged": False, "pr": pr, "behind_base": behind,
                 "reason": f"`{branch}` is {behind} commit(s) behind main -- re-run "
@@ -1178,7 +1186,7 @@ def cmd_merge_initiative_pr(gh: GitHub, initiative: int, repo_path: str = ".",
         f"{', '.join(f'#{n}' for n in epics)}). Next: "
         f"`close-initiative {initiative}`.\n\n"
         f"<!-- initiative-merged: {initiative} pr:{pr} @ {_utc_now_marker()} -->")
-    cleanup = cleanup_unit(gh, initiative, "initiative", repo_path, runner, base="main")
+    cleanup = cleanup_unit(gh, initiative, "initiative", repo_path, runner, base=base_branch())
     return _with_warnings({"initiative": initiative, "merged": True, "pr": pr, "branch": branch,
                            "epics": epics, "evidence": evidence, "cleanup": cleanup,
                            "scaffolding": initiative_scaffolding(gh, initiative, repo_path,

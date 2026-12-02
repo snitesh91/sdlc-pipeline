@@ -300,11 +300,21 @@ def cmd_merge_design_pr(gh: GitHub, pr_number: int, issue: int, repo_path: str =
         return {**result, "up_to_date": True,
                 "reason": f"`{base}` already carries this lld.md with its Tasks numbered -- "
                           f"merging would revert the numbering, so nothing is merged"}
+    head = pr.get("headRefOid")
     try:
-        gh.pr_merge(pr_number, delete_branch=False)
+        gh.pr_merge(pr_number, delete_branch=False, match_head=head)
     except GhError:
         # GitHub can answer 5xx after the squash already landed; only a PR still open failed.
-        if gh.pr_view(pr_number, fields="state").get("state") != "MERGED":
+        now = gh.pr_view(pr_number, fields="state,headRefOid")
+        if now.get("state") == "MERGED":
+            pass
+        elif head and now.get("headRefOid") and now["headRefOid"] != head:
+            return {**result, "review_stale": True, "reviewed_sha": head,
+                    "head_sha": now["headRefOid"],
+                    "reason": f"the design PR head moved after the review check "
+                              f"({head[:10]} -> {now['headRefOid'][:10]}); GitHub refused the "
+                              f"merge -- re-run the review on the new head, then merge again"}
+        else:
             raise
     gh.pr_comment(pr_number, f"Auto-merged into `{base}` by the pipeline: "
                               f"`{DESIGN_STAGE_REVIEW[stage]}` is recorded clean.")

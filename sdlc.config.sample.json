@@ -187,9 +187,13 @@
     },
     "humanChannel": "github",
     "prePr": {
-      "_comment": "`command`: run by `development` in its worktree (with PRE_PR_BASE=origin/<the PR base> exported) and green before open-dev-pr; it picks what to check from the changed paths. Empty = none. See agents/development.md.",
+      "_comment": "`command`: run by `development` in its worktree (with PRE_PR_BASE=origin/<the PR base> exported) and green before open-dev-pr, for a PR no `checks` rule matches; it picks what to check from the changed paths. Empty = none. See agents/development.md.",
       "command": ""
     },
+    "integrationBase": "main",
+    "releaseBranch": "main",
+    "checks": [],
+    "checkLevels": {},
     "retro": {
       "_comment": "`parkIssue`: the open issue (labelled `labels.retro`) `park-finding` comments friction findings on between retros; a closed one is followed through its `sdlc:superseded-by` marker. Unset = park-finding refuses.",
       "parkIssue": null

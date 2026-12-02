@@ -37,6 +37,9 @@ from .design_gates import (
     cmd_merge_design_pr, cmd_merge_lld_doc, cmd_open_design_pr, cmd_sync_branch,
 )
 from .lld_tasks import cmd_add_blocked_by, cmd_create_lld_tasks, cmd_remove_blocked_by
+from .release import (
+    RELEASE_CHECKS, cmd_merge_release, cmd_record_release_check, cmd_release_step,
+)
 from .gates import (
     HUMAN_GATE_TOGGLES, cmd_auto_pass_gate, cmd_mark_feedback_addressed,
     cmd_mark_feedback_received, cmd_merge_gate, cmd_pass_gate, cmd_pause_for_epic_regate,
@@ -44,7 +47,10 @@ from .gates import (
 )
 from .dev_pr import (cmd_cite, cmd_open_dev_pr, cmd_retarget_pr, cmd_verify_citations,
                      cmd_verify_exit)
-from .checks import cmd_ci_failure_summary, cmd_merge_pr, cmd_pr_checks, cmd_rerun_checks, cmd_update_pr_body
+from .checks import (
+    check_level, cmd_ci_failure_summary, cmd_merge_pr, cmd_pr_checks, cmd_rerun_checks,
+    cmd_update_pr_body,
+)
 from .issue_ops import (
     cmd_close_issue, cmd_mark_blocked, cmd_mark_issue_closed, cmd_mark_needs_human,
     cmd_mark_todo, cmd_place, cmd_prune_stale,
@@ -417,6 +423,31 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--repo-path", default=".", help="Any path inside the repository")
     p.set_defaults(func=lambda a: cmd_merge_design_pr(get_work_item_provider(), a.pr, a.issue,
                                                        a.repo_path))
+    p = sub.add_parser("release-step",
+                        help="A Release Epic's next move (references/releases.md)")
+    p.add_argument("epic", type=int)
+    p.add_argument("--repo-path", default=".", help="Any path inside the repository")
+    p.set_defaults(func=lambda a: cmd_release_step(get_work_item_provider(), a.epic,
+                                                    a.repo_path))
+    p = sub.add_parser("record-release-check",
+                        help="Record one release check outcome at a release-<n> SHA")
+    p.add_argument("epic", type=int)
+    p.add_argument("--check", required=True, choices=RELEASE_CHECKS)
+    p.add_argument("--outcome", required=True, choices=("pass", "fail"))
+    p.add_argument("--sha", required=True)
+    p.add_argument("--summary", default="")
+    p.add_argument("--override-reason", default=None, dest="override_reason",
+                    help="The operator's reason to ship past a failed check")
+    p.set_defaults(func=lambda a: cmd_record_release_check(
+        get_work_item_provider(), a.epic, a.check, a.outcome, a.sha, a.summary,
+        a.override_reason))
+    p = sub.add_parser("merge-release",
+                        help="Merge release-<n> into the release branch, back-merge, close")
+    p.add_argument("epic", type=int)
+    p.add_argument("--operator-confirmed", action="store_true", dest="operator_confirmed")
+    p.add_argument("--repo-path", default=".", help="Any path inside the repository")
+    p.set_defaults(func=lambda a: cmd_merge_release(get_work_item_provider(), a.epic,
+                                                     a.operator_confirmed, a.repo_path))
     p = sub.add_parser("add-blocked-by",
                         help="Add a native blockedBy edge (no other side effect)")
     p.add_argument("issue", type=int)
@@ -450,6 +481,12 @@ def main(argv: Optional[list] = None) -> int:
     p = sub.add_parser("pr-checks")
     p.add_argument("pr", type=int)
     p.set_defaults(func=lambda a: cmd_pr_checks(get_work_item_provider(), a.pr))
+    p = sub.add_parser("check-level",
+                        help="The pipeline.checks level and command for a PR head -> base")
+    p.add_argument("--head", required=True, help="e.g. issue-12, epic-5, initiative-3")
+    p.add_argument("--base", required=True, help="e.g. epic-5, development, main")
+    p.set_defaults(func=lambda a: {"head": a.head, "base": a.base,
+                                   "check_level": check_level(a.head, a.base)})
     p = sub.add_parser("ci-failure-summary",
                         help="A PR's failing checks with only their failure lines, bounded")
     p.add_argument("pr", type=int)
@@ -474,8 +511,11 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--run-id", default=None,
                     help="Book the terminal-unit count under this run id (else the epic's "
                          "run-state file's current id)")
+    p.add_argument("--operator-confirmed", action="store_true",
+                    help="The operator explicitly said to merge this PR into the release branch")
     p.set_defaults(func=lambda a: cmd_merge_pr(get_work_item_provider(), a.pr, a.issue,
-                                               a.repo_path, run_id=a.run_id))
+                                               a.repo_path, run_id=a.run_id,
+                                               operator_confirmed=a.operator_confirmed))
     p = sub.add_parser("show-issue-fields",
                        help="The org's issue fields as projectFields.issueFieldsRest wants them "
                             "(run on the laptop; the cloud cannot read org endpoints)")

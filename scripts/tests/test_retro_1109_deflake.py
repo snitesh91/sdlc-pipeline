@@ -56,8 +56,9 @@ def test_failed_specs_parses_jest_fail_lines_ansi_and_prefix_stripped():
 
 def _rerun_runner(checks, logs):
     runner = ScriptedRunner({
-        ("gh", "pr", "view", "42", "--repo", "owner/repo", "--json", "headRefOid,headRefName"):
-            json.dumps({"headRefOid": HEAD, "headRefName": "epic-7"}),
+        ("gh", "pr", "view", "42", "--repo", "owner/repo", "--json",
+         "headRefOid,headRefName,baseRefName"):
+            json.dumps({"headRefOid": HEAD, "headRefName": "epic-7", "baseRefName": "main"}),
         CHECKS_ARGV: json.dumps(checks),
     })
     for job, out in logs.items():

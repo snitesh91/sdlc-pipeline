@@ -107,15 +107,18 @@ pass/fail numbers.
 - **Cloud session, e2e stack:** enable the repo's committed agent-proxy CA opt-in
   (`references/cloud-mode.md`, "e2e in a cloud session"). Never patch Dockerfiles or compose
   uncommitted, and never attest a run on an uncommitted tree.
-- **Pre-PR check:** when `pipeline.prePr.command` is set, run it from the worktree root with
-  `PRE_PR_BASE=origin/<base>` (the unit's integration base, e.g. `epic-<n>`; never default to
-  `main`). Check its plan with `--dry-run` first, if it has one. Run it once, on the final
-  round before the push, not on every intermediate commit. Never add its integration option
-  unless `test-scope.md` owes those specs or the whole suite. Fix until it exits 0.
-- **Scoped pre-PR runs between rounds:** when the repo's `AGENTS.md` documents partial runs of
-  that command (one app, some phases, some files or specs), use them after each green slice and
-  on a rework round for the phases that failed. A partial run is never the gate: the final round
-  still runs the command unfiltered. List each run, with its scope, in the handoff's Commands table.
+- **Pre-PR check:** run `check-level --head issue-<n> --base <base>` first.
+  - A level with an empty command (e.g. `unit`): run only the unit tests of your changed files,
+    plus lint and typecheck of the touched files. No `pipeline.prePr.command`, no IT, no e2e.
+  - A level with a command: run that command once, on the final round, with
+    `PRE_PR_BASE=origin/<base>`. Fix until it exits 0.
+  - No level (`check_level: null`): when `pipeline.prePr.command` is set, run it the same way.
+    Check its plan with `--dry-run` first, if it has one. Never add its integration option
+    unless `test-scope.md` owes those specs or the whole suite.
+- **Scoped pre-PR runs between rounds:** only when you run a pre-PR command. When the repo's
+  `AGENTS.md` documents partial runs of it, use them after each green slice and on a rework round
+  for the phases that failed. A partial run is never the gate. List each run, with its scope, in
+  the handoff's Commands table.
 - **Comments in code** explain only a non-obvious why. No history, dates or issue numbers. A
   comment that states a guarantee names what it excludes.
 - **Git:** commit, checkout and push of your own `issue-<n>` are yours. `sync-branch` is the

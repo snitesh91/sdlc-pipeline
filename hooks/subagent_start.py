@@ -14,14 +14,6 @@ CLOUD_GITHUB_LINE = (
     '(post-comment, open-dev-pr, record-local-ci, ...), so a failing one is a control-plane '
     'error to report as it is, not a ban on writes.')
 
-# The cloud harness gives subagents no Agent tool (so no Explore and no fan-out); say so up front.
-AGENT_TOOL_LINE = {
-    True: "sdlc: Agent tool: unavailable in this cloud session (no Explore, no fan-out children); "
-          "use your agent file's no-Agent fallback and say so in your handoff.",
-    False: "sdlc: Agent tool: available.",
-}
-# Roles whose `tools:` list has no Agent: the line would mislead them.
-NO_AGENT_ROLES = {"dev-worker", "exploratory", "initiative-close"}
 STYLE_LINE = ("sdlc: Write handoffs and reports in STE-lite: one instruction per sentence, "
               "active voice, no preamble, no recap.")
 GRAPH = os.path.join("graphify-out", "graph.json")
@@ -185,8 +177,6 @@ def main() -> int:
     cloud = cloud_session()
     if cloud:
         lines.append(CLOUD_GITHUB_LINE)
-    if sdlc_role(data.get("agent_type")) not in NO_AGENT_ROLES:
-        lines.append(AGENT_TOOL_LINE[cloud])
     lines += [STYLE_LINE] + graph_line(config_path)
     lines += [
         f"sdlc: ${{CLAUDE_PLUGIN_ROOT}} is {root}; its references are "

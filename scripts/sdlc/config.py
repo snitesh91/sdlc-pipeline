@@ -123,7 +123,11 @@ with open(os.path.join(PLUGIN_ROOT, "hooks", "model_policy.json")) as _f:
 _PIPELINE_DEFAULTS = {
     # `retro`: an issue carrying it (the retro backlog) is never pipeline work.
     "labels": {"standing": "epic:standing", "legacy": "epic:legacy",
-               "architected": "epic:architected", "gate": "sdlc:gate", "retro": "sdlc:retro"},
+               "architected": "epic:architected", "gate": "sdlc:gate", "retro": "sdlc:retro",
+               "hotfix": "hotfix",
+               # Release Epic (references/releases.md) and its Tasks.
+               "release": "release", "releaseShipNow": "release:ship-now",
+               "beforeMerge": "release:before-merge", "manualCheck": "manual-check"},
     # `initiativePrefix`: an Initiative's branch (its Epics integrate there, not into `main`)
     # unless an `initiativeProfiles` entry sets `branch: false`.
     "branches": {"issuePrefix": "issue-", "epicPrefix": "epic-",
@@ -187,6 +191,16 @@ _PIPELINE_DEFAULTS = {
     # `command`: run by `development` in its worktree, green before `open-dev-pr`
     # (agents/development.md); "" = none.
     "prePr": {"command": ""},
+    # `integrationBase`: where Initiatives, Epics and parentless issues integrate. `releaseBranch`:
+    # what ships; a parentless issue labelled `labels.hotfix` bases on it, and when it differs
+    # from `integrationBase` every pipeline merge into it needs `--operator-confirmed`.
+    "integrationBase": "main",
+    "releaseBranch": "main",
+    # `checks`: ordered `{head: issue|epic|initiative|release, base: <glob>, level}` rules, first
+    # match wins; `checkLevels`: level -> shell command ("" = unit tests of changed files only).
+    # No matching rule = no level (the repo's pre-PR command and required suites, as before).
+    "checks": [],
+    "checkLevels": {},
     # `parkIssue`: the open issue `park-finding` comments friction findings on between retros.
     "retro": {"parkIssue": None},
     # Where operator questions and gate approvals go: "github" (needs-human, gate PRs) or
@@ -295,6 +309,22 @@ PIPELINE = _pipeline_config()
 
 
 LABELS = PIPELINE["labels"]
+
+
+def base_branch() -> str:
+    """`pipeline.integrationBase` (read at call time, so a test can patch `PIPELINE`)."""
+    return PIPELINE["integrationBase"]
+
+
+def release_branch() -> str:
+    """`pipeline.releaseBranch` (read at call time)."""
+    return PIPELINE["releaseBranch"]
+
+
+def release_guarded(base: str) -> bool:
+    """A merge into `base` needs the operator: it is the release branch, kept apart from the
+    integration base. One-branch repos (the default) are never guarded."""
+    return base == release_branch() != base_branch()
 
 
 ISSUE_BRANCH_PREFIX = PIPELINE["branches"]["issuePrefix"]

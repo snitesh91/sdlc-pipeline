@@ -9,7 +9,7 @@ Read only when you fan out. The rules every review role shares, and when to fan 
 - The policy's `maxChildren` (`show-config` → `fanout.<role>.maxChildren`) caps children running at once.
 - **Wait-and-dispatch loop:** a launch denied at the cap carries `retry_after: {waiting_on: [holders], hint}`. Wait for a holder to report, re-launch the denied axis, and repeat until every axis ran. Work an axis yourself only when no holder is left. Never drop the completeness lens.
 - **`reviewDepth: light`** on the Initiative profile denies all fan-out. Work every axis yourself in one pass.
-- **No `Agent` tool** (the SubagentStart context says so) and the input is over the fan-out bar: hand the fan-out to the orchestrator ("The orchestrator fans out for you"). Never go serial silently. Never report a fan-out that did not run.
+- **No `Agent` tool** (check your own tool list) and the input is over the fan-out bar: hand the fan-out to the orchestrator ("The orchestrator fans out for you"). Never go serial silently. Never report a fan-out that did not run.
 - **Expect no `Agent` tool in a subagent.** Review agents list `Agent`, but the harness often withholds it from a subagent (always so far in cloud sessions). Orchestrator-run fan-out is then the default path, not a fallback: an input over the bar is never reviewed in one pass.
 
 ## Review fan-out discipline
