@@ -391,6 +391,17 @@ def _sync_initiative_for_close(gh: GitHub, repo_path: str, initiative: int,
     return {k: v for k, v in out.items() if k != "issue"} | {"initiative": initiative}
 
 
+def _epic_branch_moved_since_merge(gh, branch: str) -> bool:
+    """`origin/<branch>` still exists at a head no merged epic PR merged: a reopened Epic took
+    new commits, so an earlier merged PR is no recovery."""
+    try:
+        head = gh.branch_head_sha(branch)
+    except GhError:
+        return False  # deleted after the merge
+    return head not in {p.get("headRefOid") for p in gh.pr_heads_for_branch(branch)
+                        if p.get("state") == "MERGED"}
+
+
 def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
                     runner: Runner = _default_runner, carry_forward: bool = True,
                     clean_worktree: bool = False,
@@ -438,7 +449,7 @@ def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
         deferred = tuple(resolve_initiative_profile(initiative)["deferSuites"])
     target = {"base": base}
     merged_prs = gh.pr_list_for_branch(branch, state="merged")
-    if merged_prs:
+    if merged_prs and not _epic_branch_moved_since_merge(gh, branch):
         # A repeat call after the merge: `origin/epic-<n>` is gone, so never compare it.
         return _finish_epic_close(gh, epic, detail, merged_prs[0]["number"], children,
                                   all_issues, repo_path, runner, {"recovered": True, **target},

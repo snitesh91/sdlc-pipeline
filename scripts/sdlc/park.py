@@ -5,12 +5,13 @@ import io
 import json
 import os
 import re
+import time
 from typing import Optional
 
 from .config import LABELS, PIPELINE, PIPELINE_STATUS_FIELD_NAMES, normalize_stage
 from .github import GhError, WorkItemProvider
 from .units import cloud_label
-from .run_state import _run_state_dir
+from .run_state import RESUME_LIVE_WINDOW_MINUTES, _run_state_dir
 from .plugin_version import running_plugin_version
 
 
@@ -151,15 +152,19 @@ def pipeline_owned_label(label: str) -> bool:
 
 
 def live_runs_holding(issue: int) -> list:
-    """Run ids of open (unarchived) run-states that have `issue` in flight."""
+    """Run ids of live run-states that have `issue` in flight: not closed, and written within
+    the live window (`release_run` ages a finished run's file past it, as the run lock reads)."""
     try:
         names = sorted(os.listdir(_run_state_dir()))
     except OSError:
         return []
     runs = []
     for name in names:
+        path = os.path.join(_run_state_dir(), name)
         try:
-            with open(os.path.join(_run_state_dir(), name)) as f:
+            if time.time() - os.path.getmtime(path) >= RESUME_LIVE_WINDOW_MINUTES * 60:
+                continue
+            with open(path) as f:
                 state = json.load(f)
         except (OSError, ValueError):
             continue

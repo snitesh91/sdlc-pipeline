@@ -77,6 +77,7 @@ class WorkItemProvider(Protocol):
     def issue_create(self, title: str, body: str, labels: list) -> int: ...
     def issue_comment(self, number: int, body: str) -> None: ...
     def issue_close(self, number: int, reason: str = "completed") -> None: ...
+    def issue_reopen(self, number: int) -> None: ...
     def issue_set_body(self, number: int, body: str) -> None: ...
     def issue_set_title(self, number: int, title: str) -> None: ...
     def blocked_by(self, number: int) -> list: ...
@@ -251,6 +252,9 @@ class GitHub:
     def issue_close(self, number: int, reason: str = "completed"):
         self._run(["gh", "issue", "close", str(number), "--repo", self.repo,
                    "--reason", reason])
+
+    def issue_reopen(self, number: int):
+        self._run(["gh", "issue", "reopen", str(number), "--repo", self.repo])
 
     def issue_set_body(self, number: int, body: str):
         self._run(["gh", "issue", "edit", str(number), "--repo", self.repo, "--body", body])
@@ -1025,7 +1029,7 @@ class GitHubRest(GitHub):
         raw = self._issue(number)
         node = self._node(raw)
         count = raw.get("comments")
-        return {**{k: node[k] for k in ("number", "title", "labels", "body", "state")},
+        return {**{k: node[k] for k in ("number", "title", "labels", "body", "state", "issueType")},
                 "comments": [] if count == 0 else self._comments(number)}
 
     def issue_edit(self, number: int, add_labels: list = (), remove_labels: list = (),
@@ -1152,6 +1156,9 @@ class GitHubRest(GitHub):
     def issue_close(self, number: int, reason: str = "completed"):
         self._api(f"repos/{self.repo}/issues/{number}", "-f", "state=closed",
                   "-f", f"state_reason={reason.replace(' ', '_')}", method="PATCH")
+
+    def issue_reopen(self, number: int):
+        self._api(f"repos/{self.repo}/issues/{number}", "-f", "state=open", method="PATCH")
 
     def issue_set_body(self, number: int, body: str):
         self._api(f"repos/{self.repo}/issues/{number}", "-f", f"body={body}", method="PATCH")
