@@ -308,7 +308,9 @@ The board is published through the claude-artifacts MCP server.
    board with `mcp__claude-artifacts__publish_version` (no slug; `title`, `content` = `html`).
    Else call `mcp__claude-artifacts__get_artifact` on the url for the live version, then
    `publish_version` with that slug, `base_version` = the live version, `content` = `html`.
-2. `set-artifact <n> --url <url>` records the url, publish time and session in the issue body.
+2. `set-artifact <n> --url <url> --run-id <run-id>` records the url, publish time, session and
+   run in the issue body. Until this run records one, `next-action` returns `board_due` with
+   these commands: the run-start publish never depends on remembering this section.
 3. `status-board --index` returns the index page and `artifact_url` (`pipeline.artifacts.indexUrl`);
    publish it the same way. Unset: create it and ask the operator once to set `indexUrl`.
 

@@ -217,8 +217,26 @@ def _index(gh, now: datetime) -> dict:
             "html": to_html(title, "\n".join(page))}
 
 
-def cmd_set_artifact(gh, number: int, url: str, now: Optional[datetime] = None) -> dict:
-    """Record the board's url (and this publish's time and session) in the issue's body
+def board_due(issue: Optional[dict], run_id: Optional[str]) -> dict:
+    """`{"board_due": {...}}` when the unit's board needs a publish this run: none yet, or
+    none recorded under `run_id` (set-artifact's `run=`). `{}` when artifacts are off. The
+    prose trigger alone was skipped (retro 2026-12-10), so `next-action` carries this."""
+    if _disabled() or not issue:
+        return {}
+    marker = artifact_marker(issue.get("body"))
+    if marker and (not run_id or marker.get("run") == run_id):
+        return {}
+    n = issue["number"]
+    return {"board_due": {
+        "number": n, "why": "no board yet" if not marker else "first publish of this run",
+        "commands": [f"status-board {n}", "status-board --index",
+                     f"set-artifact {n} --url <url>" + (f" --run-id {run_id}" if run_id else "")],
+        "see": "references/cloud-mode.md, \"Status board\""}}
+
+
+def cmd_set_artifact(gh, number: int, url: str, now: Optional[datetime] = None,
+                     run_id: Optional[str] = None) -> dict:
+    """Record the board's url (and this publish's time, session and run) in the issue's body
     marker, replacing any earlier one."""
     if not re.fullmatch(r"https://[^\s\"'<>]+", url or ""):
         raise GhError(f"--url must be an https url without spaces, got {url!r}")
@@ -226,8 +244,9 @@ def cmd_set_artifact(gh, number: int, url: str, now: Optional[datetime] = None) 
     if not (is_epic(unit) or is_initiative(unit)):
         raise GhError(f"#{number} is not an Epic or Initiative")
     session = own_session_id() or "local"
+    run = f" run={run_id}" if run_id else ""
     marker = (f"<!-- sdlc:artifact url={url} updated={_iso(now or _utc_now())} "
-              f"session={session} -->")
+              f"session={session}{run} -->")
     body = gh.issue_view(number).get("body") or ""
     body = ARTIFACT_MARKER.sub(lambda _: marker, body, count=1) if ARTIFACT_MARKER.search(body) \
         else body.rstrip() + "\n\n" + marker

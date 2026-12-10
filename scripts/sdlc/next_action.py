@@ -660,12 +660,14 @@ def cmd_next_action(gh: GitHub, args) -> dict:
         note_in_flight(args.epic, run_id,
                        {result["issue"]: result.get("stage") or result["action"]})
     hint_doc_roots(gh, args.epic, result.get("issue"))
+    from .status_board import board_due  # deferred: status_board imports cloud, which cycles
     if PIPELINE["initiativeProfiles"] and result.get("issue") is not None:
         try:  # records the unit's Initiative profile for the SubagentStart hook
             unit_initiative_profile(gh, result["issue"])
         except GhError:
             forget_initiative_hint(result["issue"])
     return {**result, **liveness, **version,
+            **board_due(by_number.get(args.epic), run_id),
             **({"placement_scope": scope} if scope else {}),
             "cap_enforced": bool(run_id) and MAX_TASKS_PER_RUN > 0,
             **({"epic_sync": epic_sync} if epic_sync is not None else {}),

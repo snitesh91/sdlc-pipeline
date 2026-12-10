@@ -926,7 +926,10 @@ def main(argv: Optional[list] = None) -> int:
                         help="Record a status board's artifact url in its issue's body marker")
     p.add_argument("number", type=int, help="The Initiative or Epic")
     p.add_argument("--url", required=True)
-    p.set_defaults(func=lambda a: cmd_set_artifact(get_work_item_provider(), a.number, a.url))
+    p.add_argument("--run-id", default=None,
+                   help="This run's id, so next-action stops reporting `board_due`")
+    p.set_defaults(func=lambda a: cmd_set_artifact(get_work_item_provider(), a.number, a.url,
+                                                   run_id=a.run_id))
     p = sub.add_parser("nudge-cloud-epic",
                         help="Send continue to an Epic's stalled cloud session")
     p.add_argument("epic", type=int)
