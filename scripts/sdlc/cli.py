@@ -53,6 +53,7 @@ from .checks import (
 )
 from .issue_ops import (
     cmd_close_issue, cmd_mark_blocked, cmd_mark_issue_closed, cmd_mark_needs_human,
+    cmd_reopen_epic,
     cmd_mark_todo, cmd_place, cmd_prune_stale,
 )
 from .park import cmd_comment, cmd_edit_issue, cmd_park_finding, cmd_supersede_park_issue
@@ -326,6 +327,9 @@ def main(argv: Optional[list] = None) -> int:
     p = sub.add_parser("mark-issue-closed")
     p.add_argument("issue", type=int)
     p.set_defaults(func=lambda a: cmd_mark_issue_closed(get_work_item_provider(), a.issue))
+    p = sub.add_parser("reopen-epic", help="Reopen a closed Bugs Epic under an open Initiative")
+    p.add_argument("epic", type=int)
+    p.set_defaults(func=lambda a: cmd_reopen_epic(get_work_item_provider(), a.epic))
     p = sub.add_parser("close-issue",
                         help="Close the issue, set terminal fields, release its worktree")
     p.add_argument("issue", type=int)

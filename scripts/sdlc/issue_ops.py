@@ -18,7 +18,8 @@ from .github import (
 )
 from .units import (
     PLACEMENTS, classify_unit_from_issue, cloud_label, cloud_skips_local_cleanup, current_stage,
-    epic_base_in, has_label, initiative_branch_possible, is_epic, is_initiative, label_names,
+    epic_base_in, has_label, initiative_branch_possible, is_bugs_epic, is_epic, is_initiative,
+    label_names,
     local_label, pipeline_status,
     sort_key, task_local_reason,
 )
@@ -118,6 +119,23 @@ def cmd_mark_issue_closed(gh: GitHub, issue: int) -> dict:
     gh.set_pipeline_status_field(issue, "done")
     return {"issue": issue, "is_epic": is_epic(info), "is_initiative": is_initiative(info),
             "marked_done": True}
+
+
+def cmd_reopen_epic(gh: GitHub, epic: int) -> dict:
+    """Reopen a closed Bugs Epic so an initiative-close gap can be filed under it while its
+    Initiative is open. Refuses (exit 0) anything else."""
+    detail = gh.issue_view(epic)
+    initiative = (gh.issue_epic_info(epic).get("parent") or {}).get("number")
+    open_initiative = initiative and gh.issue_view(initiative)["state"] == "OPEN"
+    why = ("is not closed" if detail["state"] != "CLOSED" else
+           "is not a Bugs Epic" if not is_bugs_epic(detail) else
+           "has no open Initiative" if not open_initiative else None)
+    if why:
+        return {"epic": epic, "reopened": False, "refused": True, "reason": f"#{epic} {why}"}
+    gh.issue_reopen(epic)
+    gh.set_pipeline_status_field(epic, "todo")
+    gh.issue_comment(epic, f"🔁 Reopened for an initiative-close gap on #{initiative}.")
+    return {"epic": epic, "reopened": True, "initiative": initiative}
 
 
 def _remote_head(repo_path: str, branch: str, runner: Runner) -> Optional[str]:
@@ -636,6 +654,7 @@ def _place_task(gh: WorkItemProvider, issue: dict, where: str, force: bool = Fal
         gh.ensure_label(label)
         gh.issue_edit(number, add_labels=[label])
         result["label_added"] = True
+        release_in_flight(number)  # the cloud run that handed it out no longer drives it
     elif where == "cloud" and own:
         gh.issue_edit(number, remove_labels=[label])
         result["label_removed"] = True

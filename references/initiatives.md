@@ -121,8 +121,10 @@ Verify before the merge: an unmet requirement must never reach `main`.
    Epic). Then `python3 "$SDLC" close-initiative <initiative>`.
 3. **Anything unmet** (`rework`) → never merge. File the gap (a Task against the owning Epic, or
    judge it out of scope and say why), stop, and re-run from step 0 once fixed. When the owning
-   Epic is closed, file it without asking: a `Bug` under the Bugs Epic while `initiative-<i>` is
-   open, else under the standing backlog Epic (`create-issue --parent <standing epic> --type
-   Bug`) if one exists, else a new gap Epic under the Initiative.
+   Epic is closed, file it without asking: while `initiative-<i>` is open, `reopen-epic <bugs
+   epic>` (the Bugs Epic is closed by now), then `create-issue --parent <bugs epic> --type Bug`;
+   the Bugs Epic runs and closes again. Without a Bugs Epic, file it under the standing backlog
+   Epic (`create-issue --parent <standing epic> --type Bug`) if one exists, else a new gap Epic
+   under the Initiative.
 
 No human gate: Gate A already approved `product.md`.
