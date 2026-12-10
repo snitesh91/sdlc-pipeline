@@ -107,6 +107,19 @@ def light_review(config: dict, header: dict) -> bool:
     return False
 
 
+def with_skip_threshold(config: dict, header: dict, prompt: str):
+    """An arch-review prompt with its unit's `Skip threshold: <N>` line (recorded by
+    `start-comment`) appended; None when no bar is recorded. Done here because SubagentStart
+    never sees the delegation prompt, so it cannot tell which unit the reviewer works."""
+    hints = load_json(os.path.join(runs_dir(config), "skip-thresholds.cache"))
+    for key in ("issue", "epic"):
+        bar = hints.get(str(header.get(key) or "").strip("`#*"))
+        if isinstance(bar, int) and "Skip threshold:" not in prompt:
+            return (f"{prompt.rstrip()}\n\nSkip threshold: {bar} (#{header[key]}'s profile bar: "
+                    f"Gate B is skipped only when your confidence is strictly above it).")
+    return None
+
+
 def parent_transcript(data: dict) -> str:
     """The calling subagent's own transcript: `<session>/subagents/agent-<id>.jsonl`."""
     return agent_transcript(data)
@@ -222,15 +235,18 @@ def main() -> int:
                 deny("start the sdlc:design-review prompt with `ROLE: arch-review|lld-review "
                      "ISSUE: <n>`; the two roles run at different models.")
                 return 0
+        prompt = (with_skip_threshold(load_json(config), header, str(tool_input.get("prompt")))
+                  if role == "arch-review" and header.get("role") == "arch-review" else None)
         try:
             tier = tier_setting(policy, role, header)
         except ValueError as e:
             deny(f"{e}; fix the config.")
             return 0
         if tier:
-            set_model(tool_input, tier.get("model"), effort=tier.get("effort"))
+            set_model(tool_input, tier.get("model"), effort=tier.get("effort"), prompt=prompt)
         else:
-            set_model(tool_input, policy["models"].get(role), effort=policy["efforts"].get(role))
+            set_model(tool_input, policy["models"].get(role), effort=policy["efforts"].get(role),
+                      prompt=prompt)
         return 0
     worker = parent in WORKER_ROLES and child == WORKER_AGENT
     if child and not worker:

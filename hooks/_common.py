@@ -8,6 +8,9 @@ import time
 CONFIG_NAME = "sdlc-pipeline.config.json"
 CONFIG_DIRS = ("", ".config", ".claude")  # same lookup places as sdlc_next.py
 HEADER_RE = re.compile(r"\b([A-Z]+):\s*(\S+)")
+# A SendMessage resume reaches the agent as "The coordinator sent a message while you were
+# working:\n<brief>", which pushes the brief's header off the first line.
+RESUME_WRAPPER_RE = re.compile(r"\A[^\n]*sent a message while you were working:[ \t]*\n")
 OUTCOMES = ("done", "done-with-concerns", "clean", "rework", "blocked", "needs-human", "failed")
 # `done-with-concerns` (development) carries a one-line `"concern"` pr-review checks first.
 CONCERN_CAP = 200
@@ -253,7 +256,7 @@ def latest_header_prompt(transcript: str, key: str = "issue") -> str:
                 entry = json.loads(line)
                 msg = entry.get("message") if isinstance(entry, dict) else None
                 if isinstance(msg, dict) and msg.get("role") == "user":
-                    text = message_text(msg.get("content"))
+                    text = RESUME_WRAPPER_RE.sub("", message_text(msg.get("content")), count=1)
                     if prompt_header(text).get(key):
                         found = text
     except (OSError, ValueError):

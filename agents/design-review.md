@@ -97,7 +97,7 @@ CLEAN | REWORK — <one line>
 
 `skip-gate` reads `<!-- arch-review-confidence: N -->` (0–100). A clean verdict scoring strictly above the effective threshold skips Gate B (`references/gates.md`, "Gate B confidence skip").
 
-- The effective threshold is the `Skip threshold: <N>` line in your SubagentStart context (or your prompt). Never substitute `show-config`'s global value. With no such line, say so and score as usual.
+- The effective threshold is the `Skip threshold: <N>` line at the end of your prompt. Never substitute `show-config`'s global value. With no such line, say so and score as usual. An lld-review has no skip bar: write no marker and never report the line missing.
 - N is your confidence that the design is implementable as written without a human catching something first.
 - The marker is meaningful only on a clean verdict. If you found anything, report low confidence.
 - A clean verdict with zero blockers normally scores strictly above the threshold.
