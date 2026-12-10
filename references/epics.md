@@ -177,6 +177,8 @@ All other rework: `references/rework.md`.
   it takes one merge from its base and merges into it once, with full CI.
 - **Straight into `main`:** parentless issues (the hotfix path) and Product-Roadmap Tasks.
   `integration_base()` decides from the native parent, never a label or branch name.
+- **A `hotfix` Epic** (a fast-follow with no opted-in Initiative) bases on, syncs with and
+  lands or closes into `releaseBranch`; that merge needs `--operator-confirmed`.
 - **Standing Epics:** a long-lived one with no Initiative (an RTB backlog) never closes. Run
   `land-epic <n> --repo-path <p>` only when the operator asks. Each call reconciles `epic-<n>`
   with `main`, opens or reuses its PR and merges it (a merge commit) once every required suite

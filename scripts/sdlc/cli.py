@@ -606,10 +606,13 @@ def main(argv: Optional[list] = None) -> int:
                     help="Operator only: merge past unsatisfied required suites (never open "
                          "children, a conflict or missing verification); needs --reason")
     p.add_argument("--reason", default=None, help="Why the operator overrides; recorded on the Epic")
+    p.add_argument("--operator-confirmed", action="store_true", dest="operator_confirmed",
+                   help="The operator said yes to a hotfix Epic's merge into the release branch")
     p.set_defaults(func=lambda a: ((lambda r: r) if a.full else brief_close_epic)(
         cmd_close_epic(get_work_item_provider(), a.epic, a.repo_path,
                        carry_forward=a.carry_forward, clean_worktree=a.clean_worktree,
-                       operator_override=(a.reason or "") if a.operator_override else None)))
+                       operator_override=(a.reason or "") if a.operator_override else None,
+                       operator_confirmed=a.operator_confirmed)))
     p = sub.add_parser("prepare-epic-tree",
                         help="Fast-forward the epic worktree and run epicClose.prepare in it")
     p.add_argument("epic", type=int)
@@ -625,7 +628,10 @@ def main(argv: Optional[list] = None) -> int:
                         help="Land a standing Epic's epic branch into main; the Epic stays open")
     p.add_argument("epic", type=int)
     p.add_argument("--repo-path", default=".")
-    p.set_defaults(func=lambda a: cmd_land_epic(get_work_item_provider(), a.epic, a.repo_path))
+    p.add_argument("--operator-confirmed", action="store_true", dest="operator_confirmed",
+                   help="The operator said yes to landing a hotfix Epic into the release branch")
+    p.set_defaults(func=lambda a: cmd_land_epic(get_work_item_provider(), a.epic, a.repo_path,
+                                                operator_confirmed=a.operator_confirmed))
     p = sub.add_parser("record-epic-verification",
                         help="Record one half of an epic's closing verification")
     p.add_argument("epic", type=int)
