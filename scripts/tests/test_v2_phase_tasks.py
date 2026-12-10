@@ -59,8 +59,8 @@ class FakeGh:
         return [self._node(n) for n in sorted(self.issues)]
 
     def issue_view(self, n):
-        """Shaped like `gh issue view --json`: no `fields`/`parent`/`issueType`."""
-        node = {k: v for k, v in self._node(n).items() if k in ("number", "title", "state", "body", "labels")}
+        """Shaped like `GitHubRest.issue_view`: no `fields`/`parent`."""
+        node = {k: v for k, v in self._node(n).items() if k in ("number", "title", "state", "body", "labels", "issueType")}
         return {**node, "comments": [{"body": b} for b in self.issues[n]["comments"]]}
 
     def issue_fields(self, n):

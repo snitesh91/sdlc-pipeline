@@ -1,0 +1,116 @@
+"""Retro 2026-12-10: a live status board per Initiative/Epic and one index of them, built from
+GitHub on every publish; `set-artifact` records the board's url in a body marker."""
+import pytest
+
+import sdlc_next as s
+from tests.test_cloud_epics import NOW, CloudGh, _ago, _launched
+
+
+class BoardGh(CloudGh):
+    def issue_set_body(self, n, body):
+        self.issues[n]["body"] = body
+
+
+@pytest.fixture
+def boards(monkeypatch):
+    monkeypatch.setitem(s.PIPELINE, "artifacts",
+                        {"enabled": True, "indexUrl": "https://claude.ai/artifact/IDX",
+                         "utcOffsetMinutes": 330})
+
+
+def _tree():
+    return BoardGh([
+        {"number": 1, "labels": ["type:initiative"], "title": "Launch"},
+        {"number": 2, "labels": ["type:epic"], "parent": 1, "title": "Payments",
+         "comments": [_launched(minutes=30)]},
+        {"number": 5, "labels": ["type:task"], "parent": 2, "title": "Build API",
+         "stage": "development", "status": "in-progress"},
+        {"number": 6, "labels": ["type:task"], "parent": 2, "title": "Design",
+         "stage": "architecture", "status": "awaiting-human-review"},
+        {"number": 7, "labels": ["type:task"], "parent": 2, "title": "Copy",
+         "status": "needs-human",
+         "comments": ["🙋 Needs human input — pick the refund wording\n\n<!-- x -->"]},
+        {"number": 8, "labels": ["type:task"], "parent": 2, "title": "Done", "state": "CLOSED"},
+    ], prs={40: {"headRefName": "issue-5", "updatedAt": _ago(5)}})
+
+
+def test_board_is_off_unless_enabled():
+    out = s.cmd_status_board(_tree(), 2, now=NOW)
+    assert out == {"enabled": False, "skip": True,
+                   "reason": "pipeline.artifacts.enabled is off: publish nothing"}
+
+
+def test_epic_board_lists_what_waits_on_the_operator_tasks_prs_and_the_session(boards):
+    out = s.cmd_status_board(_tree(), 2, now=NOW)
+    md = out["html"]
+    assert out["kind"] == "epic" and out["waiting"] == 2 and out["artifact_url"] is None
+    assert "<li>Gate (awaiting-human-review): <a href=\"https://github.com/" in md and "#6</a> Design" in md
+    assert "Needs you: <a href=" in md and "#7</a> Copy — pick the refund wording</li>" in md
+    assert "1 of 4 Tasks closed." in md
+    assert "<td>development</td><td>in-progress</td><td><a href=" in md and "#40</a></td>" in md
+    assert "Cloud session: https://claude.ai/code/session_01AAA" in md
+    assert "2026-10-03 17:00 UTC+05:30" in md  # NOW in IST
+
+
+def test_initiative_board_rolls_up_its_epics_and_links_the_index(boards):
+    md = s.cmd_status_board(_tree(), 1, now=NOW)["html"]
+    assert md.startswith("<!DOCTYPE html>") and "<h1>Initiative <a href=" in md
+    assert "0 of 1 Epics closed." in md
+    assert "#7</a> Copy" in md and "All running boards: https://claude.ai/artifact/IDX" in md
+
+
+def test_set_artifact_writes_then_replaces_one_marker(boards, monkeypatch):
+    gh = _tree()
+    gh.issues[2]["body"] = "Scope."
+    s.cmd_set_artifact(gh, 2, "https://claude.ai/artifact/A", now=NOW)
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE_SESSION_ID", "cse_01SELF")
+    out = s.cmd_set_artifact(gh, 2, "https://claude.ai/artifact/B", now=NOW)
+    body = gh.issues[2]["body"]
+    assert out["session"] == "session_01SELF" and body.startswith("Scope.\n\n")
+    assert body.count("sdlc:artifact") == 1 and "artifact/B" in body
+    assert s.cmd_status_board(gh, 2, now=NOW)["artifact_url"] == "https://claude.ai/artifact/B"
+
+
+@pytest.mark.parametrize("url", ["http://x", "https://a b", "", 'https://a"x', "https://a>x"])
+def test_set_artifact_refuses_a_bad_url(boards, url):
+    with pytest.raises(s.GhError, match="https url"):
+        s.cmd_set_artifact(_tree(), 2, url)
+
+
+def test_set_artifact_refuses_a_task(boards):
+    with pytest.raises(s.GhError, match="not an Epic or Initiative"):
+        s.cmd_set_artifact(_tree(), 5, "https://claude.ai/artifact/A")
+
+
+def test_index_lists_open_units_with_a_board_newest_first(boards):
+    gh = _tree()
+    s.cmd_set_artifact(gh, 1, "https://claude.ai/artifact/I", now=NOW)
+    s.cmd_set_artifact(gh, 2, "https://claude.ai/artifact/E",
+                       now=NOW.replace(hour=13))
+    gh.issues.update({9: {**gh.issues[2], "number": 9, "state": "CLOSED",
+                          "body": "<!-- sdlc:artifact url=https://x updated=y session=z -->"}})
+    out = s.cmd_status_board(gh, index=True, now=NOW)
+    assert [r["number"] for r in out["units"]] == [2, 1]
+    assert out["artifact_url"] == "https://claude.ai/artifact/IDX"
+    assert ('<a href="https://claude.ai/artifact/E">board</a></td><td>local</td>'
+            "<td>2026-10-03 18:30 UTC+05:30</td>") in out["html"]
+
+
+def test_index_with_no_boards_says_none(boards):
+    assert "<td>None</td>" in s.cmd_status_board(_tree(), index=True, now=NOW)["html"]
+
+
+def test_html_escapes_untrusted_titles_and_links_only_https(boards):
+    gh = _tree()
+    gh.issues[5]["title"] = "<script>x</script> [y](javascript:alert(1))"
+    page = s.cmd_status_board(gh, 2, now=NOW)["html"]
+    assert "<script>x" not in page and "&lt;script&gt;x&lt;/script&gt;" in page
+    assert 'href="javascript' not in page
+
+
+def test_a_link_in_a_title_cannot_break_out_of_its_href(boards):
+    # Regression (review): an unescaped quote in a title link injected an attribute.
+    gh = _tree()
+    gh.issues[5]["title"] = '[x](https://a"onmouseover="alert(1)")'
+    page = s.cmd_status_board(gh, 2, now=NOW)["html"]
+    assert '"onmouseover' not in page

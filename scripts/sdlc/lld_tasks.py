@@ -297,6 +297,23 @@ _STANDING_TEST_TASK_TITLE = re.compile(
     r"\s*(?:standing\s+)?(?:integration|e2e)[\s_-]*tests?(?:\s+task)?\s*$", re.IGNORECASE)
 
 
+# A release-time item titled as a Task (`Release check: ...`, `Operator step: ...`). With
+# `pipeline.releaseItemsPath` set it belongs in the release items file, never an issue.
+_RELEASE_ONLY_TITLE = re.compile(
+    r"\s*(?:release(?:\s+(?:item|check|step|task))?|stage\s+(?:check|validation|test)"
+    r"|store\s+(?:check|step|listing|upload)|prod\s+(?:check|validation)|operator\s+step)\s*:",
+    re.IGNORECASE)
+
+
+def release_only_refusal(title: str) -> Optional[str]:
+    """Why `title` must not become an issue, or None (also None with no items file set)."""
+    path = PIPELINE.get("releaseItemsPath")
+    if not path or not _RELEASE_ONLY_TITLE.match(title or ""):
+        return None
+    return (f"release-time work, not a Task -- write it in the release items file "
+            f"({path}) under its heading, never as an issue")
+
+
 STANDING_TEST_TASKS_OFF = ("a standing Integration-test / e2e-test Task, but this Epic's "
                            "Initiative turns them off (`testTasks: false`) -- not created; drop "
                            "the section from lld.md (the coverage it owned goes in the functional "
@@ -329,6 +346,9 @@ def cmd_create_lld_tasks(gh: GitHub, epic: int, repo_path: str = ".",
         for h in keyed:
             if defects[h["key"]] is None and _STANDING_TEST_TASK_TITLE.match(h["title"] or ""):
                 defects[h["key"]] = STANDING_TEST_TASKS_OFF
+    for h in keyed:
+        if defects[h["key"]] is None:
+            defects[h["key"]] = release_only_refusal(h["title"])
     pending = [h for h in keyed if defects[h["key"]] is None]
     # An already-numbered Task's `Depends on:` is re-read on every run, so a missed edge heals.
     numbered = [h for h in headings if h["number"]]

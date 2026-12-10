@@ -196,6 +196,10 @@ _PIPELINE_DEFAULTS = {
     # from `integrationBase` every pipeline merge into it needs `--operator-confirmed`.
     "integrationBase": "main",
     "releaseBranch": "main",
+    # `releaseItemsPath`: the per-unit release items file (`{kind}-{n}` -> `epic-12`), e.g.
+    # `docs/releases/items/{kind}-{n}.md`. Set, release-time work goes there and
+    # create-lld-tasks / file-closing-delta refuse a release-only Task. None = feature off.
+    "releaseItemsPath": None,
     # `checks`: ordered `{head: issue|epic|initiative|release, base: <glob>, level}` rules, first
     # match wins; `checkLevels`: level -> shell command ("" = unit tests of changed files only).
     # No matching rule = no level (the repo's pre-PR command and required suites, as before).
@@ -203,6 +207,11 @@ _PIPELINE_DEFAULTS = {
     "checkLevels": {},
     # `parkIssue`: the open issue `park-finding` comments friction findings on between retros.
     "retro": {"parkIssue": None},
+    # Status board (references/cloud-mode.md, "Status board"): `enabled` turns on the live
+    # artifact per Initiative/Epic; `indexUrl` is the index artifact of every running one
+    # (unset = publish a new one and ask the operator to set it); `utcOffsetMinutes` sets
+    # the times shown (330 = IST).
+    "artifacts": {"enabled": False, "indexUrl": None, "utcOffsetMinutes": 0},
     # Where operator questions and gate approvals go: "github" (needs-human, gate PRs) or
     # "session" (the orchestrator asks with AskUserQuestion and records the answer).
     "humanChannel": "github",

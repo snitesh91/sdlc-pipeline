@@ -23,9 +23,17 @@ run where is in `references/test-scope.md`.
   the exploratory pass, `## Epic-close checks`, `initiative-close`. Use the repo's local stack,
   integration tests, local e2e and provider test doubles.
 - No Task criterion, Epic-close check or close gate names Stage, a store or a real device.
-- **A check that needs a Stage deploy, a store release or a real device is a release Task.** File
-  it under the product's standing backlog Epic (`create-issue --parent <standing epic> --type
-  Task`); with many, one release Epic holds them. It never blocks an Epic's or Initiative's close.
+- **A check that needs a Stage deploy, a store release or a real device is a release item.** So
+  is release-time operator work: store, Meta or App Review steps, client version floors.
+  - With `pipeline.releaseItemsPath` set (`show-config`), write it in that file for the unit
+    (`{kind}-{n}`: `epic`, `initiative` or `issue`) under the file's headings. The design stage
+    that carves the Tasks writes it (`lld`; `architecture` for a standing child); a later stage
+    adds to it on its own branch. Never file it as an issue; `create-lld-tasks` and
+    `file-closing-delta` refuse a release-only title (`Release check:`, `Stage check:`,
+    `Operator step:` ...).
+  - Unset: file a release Task under the product's standing backlog Epic (`create-issue
+    --parent <standing epic> --type Task`); with many, one release Epic holds them.
+  - Either way it never blocks an Epic's or Initiative's close.
 
 ## Establish a number by running the thing
 

@@ -1,6 +1,7 @@
 ---
 name: run
 description: Use when the operator invokes /sdlc:run <epic> to drive a GitHub-Issues Initiative or Epic and its child issues through the auto-SDLC stages to merge, or asks to resume, unblock, retro, or continuously run that pipeline. Requires an sdlc-pipeline.config.json in the target repo.
+allowed-tools: mcp__claude-code-remote__send_message, mcp__claude-code-remote__get_session, mcp__claude-code-remote__list_sessions, mcp__claude-code-remote__list_events
 ---
 
 # Auto SDLC over GitHub Issues
@@ -33,7 +34,7 @@ All under `${CLAUDE_PLUGIN_ROOT}/references/`.
 | `releases.md` | An Epic labelled `release`: shipping the integration base to the release branch |
 | `operations.md` | Token/repo access, issue fields, auto-merge, local-CI attestation, auto-mode denials |
 | `continuous-mode.md` | Unattended looping |
-| `cloud-mode.md` | Every cloud session (read "Cloud-first runs" at start); `placement_mismatch`; cloud hand-off, a cloud run, its GitHub access; `humanChannel: "session"`; `launch-cloud-epics`, `cloud-status` |
+| `cloud-mode.md` | Every cloud session (read "Cloud-first runs" and "Cloud permission profile" at start); `placement_mismatch`; cloud hand-off, a cloud run, its GitHub access; `humanChannel: "session"`; `launch-cloud-epics`, `cloud-status` |
 | `control-plane.md` | Any command not in the Composites table |
 | `initiatives.md` | Driving an Initiative |
 | `retro.md` | Parking a finding; running a retro |
@@ -225,6 +226,8 @@ config before the next stage and tell the operator the changed `keys`.
 
 Make **one run id per invocation** (e.g. `date +%s`-`$$`) and pass it to every `next-action`,
 `list-parallel-ready` and `start-stage`. At start, run `python3 "$SDLC" prune-stale --repo-path <p>`.
+With `pipeline.artifacts.enabled`, publish the status board and the index at the points in
+`references/cloud-mode.md`, "Status board".
 
 ```bash
 python3 "$SDLC" next-action <epic> --run-id "$RUN_ID" --sync-epic
@@ -308,7 +311,7 @@ Never restate the agent file's rules. Template (`EPIC` is the Initiative/Epic yo
 > Unit: #<n> — <title>. Worktree: <path>. Doc you own: <doc-path>.
 > The 2–3 facts it cannot read (operator answers, prior findings). Under ~1,500 chars.
 
-Write the first line plain, with no backticks: the hooks parse it. SubagentStart adds
+Write the first line plain, with no backticks: the hooks parse it. The Agent launch hook appends
 `arch-review`'s `Skip threshold`. For `development`, add `EFFORT: <Low|Medium|High>` from the
 Task's `Effort:` line in `lld.md` (omit when none), and `REPLACEMENT: 1` on its context-reset
 replacement: the hook picks the model and effort (`hooks/model_policy.json`, `tiers`).

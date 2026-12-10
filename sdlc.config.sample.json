@@ -192,11 +192,19 @@
     },
     "integrationBase": "main",
     "releaseBranch": "main",
+    "_releaseItemsPath_comment": "The per-unit release items file, `{kind}` = epic|initiative|issue, `{n}` = its number (e.g. `docs/releases/items/{kind}-{n}.md`). Set: architecture/lld write release-time work (Stage validation, store/Meta/App Review steps, client floors, device checks, operator steps) there, and create-lld-tasks / file-closing-delta refuse a release-only Task. null = off: such work is a release Task (references/verification-rules.md, \"Local stack only\").",
+    "releaseItemsPath": null,
     "checks": [],
     "checkLevels": {},
     "retro": {
       "_comment": "`parkIssue`: the open issue (labelled `labels.retro`) `park-finding` comments friction findings on between retros; a closed one is followed through its `sdlc:superseded-by` marker. Unset = park-finding refuses.",
       "parkIssue": null
+    },
+    "artifacts": {
+      "_comment": "Status board (references/cloud-mode.md, \"Status board\"). `enabled`: every session publishes one live artifact per Initiative/Epic (built by `status-board <n>`, url recorded by `set-artifact`) and keeps the index artifact (`status-board --index`) current. `indexUrl`: that index; unset = the first publish creates it and the orchestrator asks the operator to set it. `utcOffsetMinutes`: offset of the times shown (330 = IST). Read-only: the operator still answers in the session.",
+      "enabled": false,
+      "indexUrl": null,
+      "utcOffsetMinutes": 0
     },
     "resume": {
       "_comment": "A `next-action` resume claimed less than `liveWindowMinutes` ago is flagged `likely_live`: the orchestrator asks the operator before taking over. A second run id on an Epic is refused for the same window (`next-action --take-over`).",

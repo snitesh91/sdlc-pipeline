@@ -53,6 +53,7 @@ from .checks import (
 )
 from .issue_ops import (
     cmd_close_issue, cmd_mark_blocked, cmd_mark_issue_closed, cmd_mark_needs_human,
+    cmd_reopen_epic,
     cmd_mark_todo, cmd_place, cmd_prune_stale,
 )
 from .park import cmd_comment, cmd_edit_issue, cmd_park_finding, cmd_supersede_park_issue
@@ -64,6 +65,7 @@ from .cloud import (
     cmd_detach_epic, cmd_end_cloud_session, cmd_launch_cloud_epic, cmd_nudge_cloud_epic,
     cmd_record_cloud_session,
 )
+from .status_board import cmd_set_artifact, cmd_status_board
 from .issue_admin import (
     cmd_audit_issues, cmd_check_epics_closeable, cmd_create_issue, cmd_list_needs_human,
     cmd_pairing_counts, cmd_repair_issue, cmd_reparent_issue, cmd_show_issue_fields,
@@ -86,8 +88,10 @@ _FOCUS_ARGS = ("issue", "epic", "number", "initiative", "parent", "lld_task", "w
 # sub-issues (`_LISTING`, `_CLOSED_WALK`). `list-needs-human` and an unscoped `audit-issues`
 # list every open issue: Pipeline Status and Priority/Effort are issue fields, which REST
 # list filters cannot match.
-_CLOSED_WALK_BY_COMMAND = {"list-needs-human": "none", "check-epics-closeable": "childless"}
-_LISTING_BY_COMMAND = {"check-epics-closeable": lambda: [kind_filter("epic")]}
+_CLOSED_WALK_BY_COMMAND = {"list-needs-human": "none", "check-epics-closeable": "childless",
+                          "status-board": "none"}
+_LISTING_BY_COMMAND = {"check-epics-closeable": lambda: [kind_filter("epic")],
+                       "status-board": lambda: [kind_filter("initiative"), kind_filter("epic")]}
 
 
 
@@ -326,6 +330,9 @@ def main(argv: Optional[list] = None) -> int:
     p = sub.add_parser("mark-issue-closed")
     p.add_argument("issue", type=int)
     p.set_defaults(func=lambda a: cmd_mark_issue_closed(get_work_item_provider(), a.issue))
+    p = sub.add_parser("reopen-epic", help="Reopen a closed Bugs Epic under an open Initiative")
+    p.add_argument("epic", type=int)
+    p.set_defaults(func=lambda a: cmd_reopen_epic(get_work_item_provider(), a.epic))
     p = sub.add_parser("close-issue",
                         help="Close the issue, set terminal fields, release its worktree")
     p.add_argument("issue", type=int)
@@ -602,10 +609,13 @@ def main(argv: Optional[list] = None) -> int:
                     help="Operator only: merge past unsatisfied required suites (never open "
                          "children, a conflict or missing verification); needs --reason")
     p.add_argument("--reason", default=None, help="Why the operator overrides; recorded on the Epic")
+    p.add_argument("--operator-confirmed", action="store_true", dest="operator_confirmed",
+                   help="The operator said yes to a hotfix Epic's merge into the release branch")
     p.set_defaults(func=lambda a: ((lambda r: r) if a.full else brief_close_epic)(
         cmd_close_epic(get_work_item_provider(), a.epic, a.repo_path,
                        carry_forward=a.carry_forward, clean_worktree=a.clean_worktree,
-                       operator_override=(a.reason or "") if a.operator_override else None)))
+                       operator_override=(a.reason or "") if a.operator_override else None,
+                       operator_confirmed=a.operator_confirmed)))
     p = sub.add_parser("prepare-epic-tree",
                         help="Fast-forward the epic worktree and run epicClose.prepare in it")
     p.add_argument("epic", type=int)
@@ -621,7 +631,10 @@ def main(argv: Optional[list] = None) -> int:
                         help="Land a standing Epic's epic branch into main; the Epic stays open")
     p.add_argument("epic", type=int)
     p.add_argument("--repo-path", default=".")
-    p.set_defaults(func=lambda a: cmd_land_epic(get_work_item_provider(), a.epic, a.repo_path))
+    p.add_argument("--operator-confirmed", action="store_true", dest="operator_confirmed",
+                   help="The operator said yes to landing a hotfix Epic into the release branch")
+    p.set_defaults(func=lambda a: cmd_land_epic(get_work_item_provider(), a.epic, a.repo_path,
+                                                operator_confirmed=a.operator_confirmed))
     p = sub.add_parser("record-epic-verification",
                         help="Record one half of an epic's closing verification")
     p.add_argument("epic", type=int)
@@ -903,6 +916,17 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--repo-path", default=".", help="Repo whose origin holds Epic footprints")
     p.set_defaults(func=lambda a: cmd_cloud_status(get_work_item_provider(), a.number,
                                                    a.repo_path))
+    p = sub.add_parser("status-board",
+                        help="Page source for an Initiative's or Epic's status board, or --index")
+    p.add_argument("number", type=int, nargs="?", default=None, help="The Initiative or Epic")
+    p.add_argument("--index", action="store_true",
+                   help="The index of every open Initiative/Epic with a published board")
+    p.set_defaults(func=lambda a: cmd_status_board(get_work_item_provider(), a.number, a.index))
+    p = sub.add_parser("set-artifact",
+                        help="Record a status board's artifact url in its issue's body marker")
+    p.add_argument("number", type=int, help="The Initiative or Epic")
+    p.add_argument("--url", required=True)
+    p.set_defaults(func=lambda a: cmd_set_artifact(get_work_item_provider(), a.number, a.url))
     p = sub.add_parser("nudge-cloud-epic",
                         help="Send continue to an Epic's stalled cloud session")
     p.add_argument("epic", type=int)

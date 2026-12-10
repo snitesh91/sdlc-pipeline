@@ -111,7 +111,7 @@ drives an unlinked issue. Unlink closed sub-issues, or rotate a standing epic be
 - **`Priority:`** is optional, else `pipeline.issueDefaults`. **`Effort:`** is always written;
   it sets `development`'s model tier (`hooks/model_policy.json`, `tiers`).
 - **`Placement: local — <reason>`** only when the operator asks for a local Task. Other
-  laptop-only work is a release Task (`references/cloud-mode.md`, "Cloud-first runs").
+  laptop-only work is a release item (`references/cloud-mode.md`, "Cloud-first runs").
 - Ordering comes from Footprints and `blockedBy` edges, never prose. Use `mark-blocked` only
   for a cross-epic dependency.
 
@@ -177,6 +177,8 @@ All other rework: `references/rework.md`.
   it takes one merge from its base and merges into it once, with full CI.
 - **Straight into `main`:** parentless issues (the hotfix path) and Product-Roadmap Tasks.
   `integration_base()` decides from the native parent, never a label or branch name.
+- **A `hotfix` Epic** (a fast-follow with no opted-in Initiative) bases on, syncs with and
+  lands or closes into `releaseBranch`; that merge needs `--operator-confirmed`.
 - **Standing Epics:** a long-lived one with no Initiative (an RTB backlog) never closes. Run
   `land-epic <n> --repo-path <p>` only when the operator asks. Each call reconciles `epic-<n>`
   with `main`, opens or reuses its PR and merges it (a merge commit) once every required suite

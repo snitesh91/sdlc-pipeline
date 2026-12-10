@@ -22,13 +22,14 @@ One home for what you decide yourself and what goes to the operator. The orchest
 - A refactor that keeps behaviour the same.
 - A dependency bump or small tooling fix the work needs.
 - Rework after a review finding.
+- Doc and policy wording (a privacy-policy line, help text): write it yourself. The operator reviews wording in the release checklist (`references/releases.md`), never at a gate.
 - A design detail that keeps behaviour, data and API the same. A real contradiction of `architecture.md` still follows `references/epics.md`, "Architecture deviation escalation".
 
 **Ask the operator (a product call).** Return it as `needs-human` with `QUESTIONS`; the orchestrator asks per `pipeline.humanChannel`:
 
 - Anything a user sees: screens, wording, flows, notifications.
 - Data the product stores, shares or deletes.
-- Adding, removing or changing a feature, a price, a plan or a policy text.
+- Adding, removing or changing a feature, a price, a plan, or what a policy commits to.
 - Anything that costs money or touches an outside account (vendor, cloud, app store).
 - A security fix that changes what a user can do.
 - A breaking schema or API change on a live product.
@@ -38,7 +39,7 @@ Unsure which list a decision belongs to: ask.
 **Manual activities never reach the operator during an Epic.** Never ask the operator to test, check a device, check Stage or do any hands-on step. Verify locally meanwhile (`references/verification-rules.md`, "Local stack only"). Then:
 
 - **A local manual check:** a Task titled `Manual check: <what>`, labelled `manual-check`, under the Initiative's Bugs Epic, with exact steps and the expected result. It never blocks the Initiative's merge (`references/initiatives.md`, "The Bugs Epic"): when the Bugs Epic closes, `reparent-issue` each open one to the product's standing backlog Epic.
-- **A Stage, store or device check:** a release Task (`references/verification-rules.md`, "Local stack only").
+- **A Stage, store or device check, or a release-time operator step:** a release item (`references/verification-rules.md`, "Local stack only").
 
 ## Style
 

@@ -391,10 +391,22 @@ def _sync_initiative_for_close(gh: GitHub, repo_path: str, initiative: int,
     return {k: v for k, v in out.items() if k != "issue"} | {"initiative": initiative}
 
 
+def _epic_branch_moved_since_merge(gh, branch: str) -> bool:
+    """`origin/<branch>` still exists at a head no merged epic PR merged: a reopened Epic took
+    new commits, so an earlier merged PR is no recovery."""
+    try:
+        head = gh.branch_head_sha(branch)
+    except GhError:
+        return False  # deleted after the merge
+    return head not in {p.get("headRefOid") for p in gh.pr_heads_for_branch(branch)
+                        if p.get("state") == "MERGED"}
+
+
 def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
                     runner: Runner = _default_runner, carry_forward: bool = True,
                     clean_worktree: bool = False,
-                    operator_override: Optional[str] = None) -> dict:
+                    operator_override: Optional[str] = None,
+                    operator_confirmed: bool = False) -> dict:
     """Reconcile the epic branch with `main` (first call, then stop), or merge it once
     closing evidence is recorded (second call). Returns `merged`; refusals carry `reason`.
     Two calls because verification must run between the two merges. Idempotent: once the
@@ -409,7 +421,8 @@ def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
     (`prepare-epic-tree` does). A reconcile whose delta leaves the evidence valid goes on to
     the merge gate in the same call (`base_moved`), so sibling Epics closing into one base
     need no agreed order. `operator_override` (the operator's reason) merges past unsatisfied
-    required suites only, and records the reason on the Epic."""
+    required suites only, and records the reason on the Epic. A `hotfix` Epic closes into the
+    release branch, which merges only with `operator_confirmed`."""
     if operator_override is not None and not operator_override.strip():
         raise GhError("--operator-override needs --reason \"<why>\"")
     detail = gh.issue_view(epic)
@@ -431,24 +444,27 @@ def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
     # the reconcile and the epic PR. Suites the profile defers are not demanded here.
     base = epic_base(gh, epic, all_issues)
     deferred: tuple = ()
-    initiative = None
-    if base != base_branch():
-        by_number = {i["number"]: i for i in all_issues}
-        initiative = initiative_of_in(by_number, epic)
+    # Only an Epic landing into its Initiative's branch is Initiative work; a hotfix Epic's
+    # base is the release branch, which is neither.
+    initiative = initiative_of_in({i["number"]: i for i in all_issues}, epic)
+    if initiative is None or base != initiative_branch(initiative["number"]):
+        initiative = None
+    else:
         deferred = tuple(resolve_initiative_profile(initiative)["deferSuites"])
     target = {"base": base}
-    merged_prs = gh.pr_list_for_branch(branch, state="merged")
-    if merged_prs:
-        # A repeat call after the merge: `origin/epic-<n>` is gone, so never compare it.
-        return _finish_epic_close(gh, epic, detail, merged_prs[0]["number"], children,
-                                  all_issues, repo_path, runner, {"recovered": True, **target},
-                                  base=base)
+    # Before recovery: a reopened Bugs Epic with a new open gap must never re-close.
     open_children = [c["number"] for c in children if c["state"] != "CLOSED"
                      and not manual_check_waits_on(detail, c)]
     if open_children:
         return {"epic": epic, "merged": False, "open_children": open_children,
                 "reason": f"{len(open_children)} child issue(s) still open: "
                           f"{', '.join(f'#{n}' for n in open_children)}"}
+    merged_prs = gh.pr_list_for_branch(branch, state="merged")
+    if merged_prs and not _epic_branch_moved_since_merge(gh, branch):
+        # A repeat call after the merge: `origin/epic-<n>` is gone, so never compare it.
+        return _finish_epic_close(gh, epic, detail, merged_prs[0]["number"], children,
+                                  all_issues, repo_path, runner, {"recovered": True, **target},
+                                  base=base)
     if not children and not closes:
         # An Initiative's Bugs Epic that never got a bug: nothing to land, just close it.
         return _finish_epic_close(gh, epic, detail, None, children, all_issues, repo_path,
@@ -465,7 +481,7 @@ def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
                     "reason": cleaned["worktree_clean"]["reason"]}
         return None
 
-    if base != base_branch():
+    if initiative is not None:
         # An Epic cut before its Initiative opted in: stand the initiative branch up first.
         ensure_branch_on_origin(repo_path, base, runner=runner)
     verifying = bool(_close_epic_exploratory_problems(gh, epic, branch, carry_forward, base))
@@ -565,7 +581,7 @@ def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
             title=f"{detail['title']} — epic integration (#{epic})",
             body=f"Integration of every child of #{epic}"
                  + (f" into `{base}` (the Initiative's branch; it reaches `{base_branch()}` at "
-                    f"initiative close)" if base != base_branch() else "")
+                    f"initiative close)" if initiative is not None else "")
                  + f".\n\nCloses #{epic}" + (f"\n\n{CI_LOCAL_MARKER}" if ci_local else ""),
             draft=True)
         if ci_local:
@@ -592,6 +608,10 @@ def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
     refused = clean_refusal()
     if refused:
         return {**refused, "pr": pr_number, **evidence}
+    if release_guarded(base) and not operator_confirmed:
+        return {"epic": epic, "merged": False, "pr": pr_number, **target, **evidence,
+                "reason": f"PR #{pr_number} merges into `{base}`, the release branch: the "
+                          f"operator's call -- ask, then re-run with --operator-confirmed"}
     gh.pr_ready(pr_number)
     gh.pr_merge(pr_number, match_head=head)
     return _finish_epic_close(gh, epic, None, pr_number, children, all_issues, repo_path,
@@ -599,13 +619,14 @@ def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
 
 
 def cmd_land_epic(gh: GitHub, epic: int, repo_path: str = ".",
-                  runner: Runner = _default_runner) -> dict:
+                  runner: Runner = _default_runner, operator_confirmed: bool = False) -> dict:
     """Land a long-lived standing Epic's `epic-<n>` into `main` and keep the Epic open
     (operator-run only). Each call: reconcile the branch with `main`, open or reuse its PR,
     and merge it (a merge commit, so `epic-<n>` stays an ancestor of `main`) once every
     required suite passes at its head; then re-create `epic-<n>` from `main` if the merge
     deleted it. Returns `landed`; refusals and waits carry `reason`. No exploratory pass:
-    the landing PR's full CI is the gate."""
+    the landing PR's full CI is the gate. A `hotfix` Epic lands into the release branch
+    (`epic_base`); a merge there needs `operator_confirmed`."""
     issues = {i["number"]: i for i in gh.issue_list()}
     entry = issues.get(epic)
     if entry is None or not is_epic(entry) or resolve_profile(entry)["closes"]:
@@ -615,7 +636,7 @@ def cmd_land_epic(gh: GitHub, epic: int, repo_path: str = ".",
         return {"epic": epic, "landed": False,
                 "reason": f"#{epic} sits under an Initiative -- it closes into the initiative "
                           f"branch with close-epic once its sibling Epics closed"}
-    branch, base = epic_branch(epic), base_branch()
+    branch, base = epic_branch(epic), epic_base(gh, epic, list(issues.values()))
     # The merge deletes `epic-<n>` (delete_branch_on_merge) and GitHub retargets open child
     # PRs to main: land only between children.
     into = sorted(p["number"] for p in gh.prs_into_branch(branch))
@@ -665,9 +686,13 @@ def cmd_land_epic(gh: GitHub, epic: int, repo_path: str = ".",
                 "awaiting_checks": missing,
                 "reason": f"PR #{pr_number} required suites unsatisfied at the epic head: "
                           f"{', '.join(missing)} -- re-run land-epic once CI is green"}
+    if release_guarded(base) and not operator_confirmed:
+        return {"epic": epic, "landed": False, "pr": pr_number,
+                "reason": f"PR #{pr_number} merges into `{base}`, the release branch: the "
+                          f"operator's call -- ask, then re-run with --operator-confirmed"}
     gh.pr_ready(pr_number)
     gh.pr_merge(pr_number, method="merge")
-    recut = ensure_branch_on_origin(repo_path, branch, runner=runner)
+    recut = ensure_branch_on_origin(repo_path, branch, base=base, runner=runner)
     gh.issue_comment(epic, f"🛬 Landed `{branch}` into `{base}` (PR #{pr_number}). The Epic "
                            f"stays open; its next children branch from `{branch}` again.")
     return {"epic": epic, "landed": True, "pr": pr_number, "branch": branch, "branch_state": recut}

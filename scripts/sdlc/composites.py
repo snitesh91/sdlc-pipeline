@@ -24,7 +24,8 @@ from .design_gates import (
     _merge_design_pr_of, cmd_merge_lld_doc, cmd_open_design_pr, cmd_open_gate, cmd_sync_branch,
     design_phase_epic, gate_pr_title, git_rev_parse_head,
 )
-from .lld_tasks import cmd_add_blocked_by, cmd_create_lld_tasks, task_type_name
+from .lld_tasks import (
+    cmd_add_blocked_by, cmd_create_lld_tasks, release_only_refusal, task_type_name)
 from .gates import _profile_for_issue, cmd_mark_feedback_addressed
 from .dev_pr import cmd_verify_exit
 from .checks import pr_stale_attestations
@@ -246,6 +247,7 @@ def cmd_file_closing_delta(gh: GitHub, epic: int, title: str, body: str,
                    f"--defer")
         parent = home["number"] if home else epic
         body = f"{body}\n\nDeferred from Epic #{epic}."
+    refusal = refusal or release_only_refusal(title)
     if refusal:
         return {"epic": epic, "refused": True, "reason": refusal}
     seq = StepSequence()
