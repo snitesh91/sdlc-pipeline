@@ -11,7 +11,7 @@ from .config import (
     CONFIG, CONFIG_FILENAME, DOC_ROOT, GATE_PENDING_STATUSES, INITIATIVE_BRANCH_PREFIX, LABELS,
     PIPELINE, PIPELINE_STATUS_FIELD_NAMES, PRIORITY_RANK, PRODUCT_WIP_CAP, STAGE_FIELD_NAMES,
     _INITIATIVE_PROFILE_DEFAULTS, _PROFILE_TOGGLE_DEFAULTS, _find_config, base_branch,
-    doc_root_rules,
+    doc_root_rules, release_branch,
 )
 from .github import GhError, WorkItemProvider, get_work_item_provider
 
@@ -219,15 +219,19 @@ def epic_initiative_branch_in(issues: dict, epic: int) -> Optional[str]:
 
 def epic_base_in(issues: dict, epic: int) -> str:
     """Where an Epic's branch is cut from, synced with and closes into: its opted-in
-    Initiative's branch, else the integration base."""
-    return epic_initiative_branch_in(issues, epic) or base_branch()
+    Initiative's branch, else the release branch for an Epic labelled `labels.hotfix` (a
+    fast-follow), else the integration base."""
+    hotfix = LABELS["hotfix"] in label_names(issues.get(epic) or {})
+    return (epic_initiative_branch_in(issues, epic)
+            or (release_branch() if hotfix else base_branch()))
 
 
 def epic_base(gh: "WorkItemProvider", epic: int, issues: Optional[list] = None) -> str:
     """`epic_base_in`, reading the issue list when `issues` is not given; the integration base,
-    looking nothing up, when no Initiative can own a branch. A failed issue-list read raises: it
+    looking nothing up, when no Initiative can own a branch and the release branch is the
+    integration base. A failed issue-list read raises: it
     never falls back to the base (nor to a branch)."""
-    if not initiative_branch_possible():
+    if not initiative_branch_possible() and release_branch() == base_branch():
         return base_branch()
     return epic_base_in({i["number"]: i for i in (issues if issues is not None
                                                   else gh.issue_list())}, epic)
