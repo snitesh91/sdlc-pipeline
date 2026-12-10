@@ -203,6 +203,11 @@ _PIPELINE_DEFAULTS = {
     "checkLevels": {},
     # `parkIssue`: the open issue `park-finding` comments friction findings on between retros.
     "retro": {"parkIssue": None},
+    # Status board (references/cloud-mode.md, "Status board"): `enabled` turns on the live
+    # artifact per Initiative/Epic; `indexUrl` is the index artifact of every running one
+    # (unset = publish a new one and ask the operator to set it); `utcOffsetMinutes` sets
+    # the times shown (330 = IST).
+    "artifacts": {"enabled": False, "indexUrl": None, "utcOffsetMinutes": 0},
     # Where operator questions and gate approvals go: "github" (needs-human, gate PRs) or
     # "session" (the orchestrator asks with AskUserQuestion and records the answer).
     "humanChannel": "github",
