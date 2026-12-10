@@ -114,3 +114,50 @@ def test_a_link_in_a_title_cannot_break_out_of_its_href(boards):
     gh.issues[5]["title"] = '[x](https://a"onmouseover="alert(1)")'
     page = s.cmd_status_board(gh, 2, now=NOW)["html"]
     assert '"onmouseover' not in page
+
+
+# Live run 2026-12-10 (#7096): the prose trigger was skipped, so no board was ever published.
+# `next-action` now carries `board_due` until this run records a publish.
+from sdlc.status_board import board_due  # noqa: E402
+
+
+def test_board_due_is_silent_while_artifacts_are_off():
+    assert board_due({"number": 2, "body": ""}, "run-1") == {}
+
+
+def test_board_due_until_this_run_records_a_publish(boards):
+    gh = _tree()
+    due = board_due(gh.issues[2], "run-1")["board_due"]
+    assert due["why"] == "no board yet"
+    assert due["commands"] == ["status-board 2", "status-board --index",
+                               "set-artifact 2 --url <url> --run-id run-1"]
+    s.cmd_set_artifact(gh, 2, "https://claude.ai/artifact/B2", now=NOW, run_id="run-1")
+    assert "run=run-1" in gh.issues[2]["body"]
+    assert board_due(gh.issues[2], "run-1") == {}
+    assert board_due(gh.issues[2], "run-2")["board_due"]["why"] == "first publish of this run"
+
+
+def test_a_board_without_a_run_id_is_due_again_next_run(boards):
+    gh = _tree()
+    s.cmd_set_artifact(gh, 2, "https://claude.ai/artifact/B2", now=NOW)
+    assert "run=" not in gh.issues[2]["body"]
+    assert board_due(gh.issues[2], None) == {}
+    assert board_due(gh.issues[2], "run-1")["board_due"]["why"] == "first publish of this run"
+
+
+def test_next_action_reports_board_due(boards, monkeypatch):
+    import sdlc.next_action as na
+    gh = _tree()
+    monkeypatch.setattr(na, "decide_next_action", lambda *a, **k: {"action": "none", "epic": 2})
+    monkeypatch.setattr(na, "plugin_version_guard", lambda *a, **k: {})
+    monkeypatch.setattr(na, "placement_scope", lambda *a, **k: None)
+    monkeypatch.setattr(na, "other_live_run", lambda *a, **k: None)
+    monkeypatch.setattr(na, "release_run", lambda *a, **k: None)
+    monkeypatch.setattr(na, "hint_doc_roots", lambda *a, **k: None)
+    monkeypatch.setattr(na, "config_drift", lambda *a, **k: None)
+
+    class A:
+        epic, run_id, repo_path = 2, "run-1", "."
+    assert na.cmd_next_action(gh, A())["board_due"]["number"] == 2
+    s.cmd_set_artifact(gh, 2, "https://claude.ai/artifact/B2", now=NOW, run_id="run-1")
+    assert "board_due" not in na.cmd_next_action(gh, A())
