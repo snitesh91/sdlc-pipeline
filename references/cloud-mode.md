@@ -200,6 +200,31 @@ session with `AskUserQuestion`. Never use `PushNotification` or `ScheduleWakeup`
 - **Never ask before a local command.** A cloud session runs in a disposable container. Run
   builds, tests, installs, Docker and edits or commits in the unit's worktree without asking.
   Outward-facing actions (deploys, infra applies, vendor calls, merges) keep their own rules.
+  Without the profile below the container still prompts; ask the operator to install it.
+
+## Cloud permission profile
+
+A cloud run must not prompt for local work. The cloud environment's setup script installs the
+profile into the container's `~/.claude/settings.json` before the session starts. Settings a
+hook writes mid-session are not proven to apply, so the plugin does not write them. The profile
+is cloud-only: never add it to the driven repo's `.claude/settings.json`, which the laptop reads too.
+
+```json
+{ "permissions": {
+    "allow": ["Bash", "Read", "Edit(//tmp/**)", "Write(//tmp/**)",
+              "mcp__claude-code-remote__send_message", "mcp__claude-code-remote__get_session",
+              "mcp__claude-code-remote__list_sessions", "mcp__claude-code-remote__list_events"],
+    "ask": ["Bash(gh workflow run *)", "Bash(tofu apply *)", "Bash(terraform apply *)",
+            "Bash(gcloud *)", "Bash(vercel *)"] } }
+```
+
+- `ask` beats `allow`, so deploys, infra applies and vendor CLIs still prompt. Add the driven
+  repo's own outward-facing commands to `ask`.
+- The Bash guard still denies hand-run merges, GitHub mutations and force-push.
+- Edits in the repo checkout follow the session's permission mode, as before.
+- Merge the profile into an existing `~/.claude/settings.json` (e.g. `jq -s '.[0] * .[1]'`);
+  never overwrite it.
+- Remote-session tools that create or archive sessions, or change environments, keep prompting.
 
 ## Initiative → cloud Epics
 

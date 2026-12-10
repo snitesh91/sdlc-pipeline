@@ -23,6 +23,19 @@
 - When the main thread is denied too: `mark-needs-human <n> --reason "..." --classifier-denied <step> --run-id "$RUN_ID"`. The worktree is kept. The next run's `next-action` returns it as `resume` (`reason_code: classifier_denied`, `denied_step`): retry `denied_step` first. The run that parked it never resumes it.
 - A classifier **outage** (every state-changing call errors while reads work) is not a denial and not a stage failure. Resume the agent to retry its exit action once the classifier answers. Never re-run the stage. You may record a review's reported verdict yourself (SKILL.md, "After the subagent returns").
 
+## Allow rules for cross-session messages
+
+`skills/run/SKILL.md` allows the routine remote-session tools while the skill runs. That grant
+may not survive a session restart mid-run, so also add them to the driven repo's
+`.claude/settings.json`. Session creation, archiving and environment tools keep prompting.
+
+```json
+{ "permissions": { "allow": ["mcp__claude-code-remote__send_message", "mcp__claude-code-remote__get_session",
+  "mcp__claude-code-remote__list_sessions", "mcp__claude-code-remote__list_events"] } }
+```
+
+A cloud container's full profile: `references/cloud-mode.md`, "Cloud permission profile".
+
 ## Auto-mode allow rules for `development`'s push and PR
 
 An explicit allow rule resolves before the classifier. Add to the driven repo's `.claude/settings.json` (the Bash guard still denies force-push):

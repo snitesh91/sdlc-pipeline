@@ -2077,6 +2077,22 @@ def test_edit_guard_rebinds_a_reviewer_resumed_onto_a_new_unit(review_repo):
                       prompt=briefs)
 
 
+def test_edit_guard_rebinds_a_reviewer_resumed_by_send_message(review_repo):
+    """Regression (pr-review-probe-guard-stale-worktree): a SendMessage resume arrives as
+    "The coordinator sent a message while you were working:\n<brief>", so the new ISSUE header
+    sat on line 2 and the guard kept the reviewer on its first unit's tree."""
+    repo, root = review_repo
+    briefs = ["ROLE: pr-review ISSUE: 12\nReview",
+              "The coordinator sent a message while you were working:\n"
+              "ROLE: pr-review ISSUE: 14 EPIC: 9\nReview the next PR"]
+    assert edit_guard(str(root / "sdlc-review-14" / "a.ts"), repo, "sdlc:pr-review",
+                      prompt=briefs) is None
+    # Positive control: a wrapped message with no header leaves the binding alone.
+    assert edit_guard(str(root / "sdlc-review-12" / "a.ts"), repo, "sdlc:pr-review",
+                      prompt=["ROLE: pr-review ISSUE: 12\nReview",
+                              "The coordinator sent a message while you were working:\nAny news?"]) is None
+
+
 def test_edit_guard_denies_a_reviewer_with_no_path(review_repo):
     repo, root = review_repo
     reason = edit_guard("", repo, "sdlc:pr-review")
@@ -2177,21 +2193,23 @@ def test_prompt_header_strips_backticks_from_every_value():
     assert head == {"role": "lld-review", "issue": "12", "epic": "7"}
 
 
-def test_subagent_start_gives_arch_review_its_skip_threshold(sdlc_repo, tmp_path):
+def test_agent_guard_gives_arch_review_its_skip_threshold(sdlc_repo, tmp_path):
+    # SubagentStart never sees the delegation prompt, so the launch carries the bar.
     runs = tmp_path / "runs"
     runs.mkdir()
     (runs / "skip-thresholds.cache").write_text(json.dumps({"12": 85}))
 
-    def ctx(prompt):
-        proc = run_hook("subagent_start.py", {"agent_id": "a1", "agent_type": "sdlc:design-review",
-                                              "cwd": sdlc_repo, "prompt": prompt},
-                        env={"SDLC_RUNS_DIR": str(runs)})
-        return json.loads(proc.stdout)["hookSpecificOutput"]["additionalContext"]
+    def prompt(p):
+        out = launch(sdlc_repo, tmp_path, "sdlc:design-review", prompt=p,
+                     env={"SDLC_RUNS_DIR": str(runs)})
+        return (out or {}).get("updatedInput", {}).get("prompt", p)
 
-    assert "sdlc: Skip threshold: 85 " in ctx("ROLE: `arch-review` ISSUE: `12` EPIC: 9")
+    assert prompt("ROLE: `arch-review` ISSUE: `12` EPIC: 9\nReview").endswith(
+        "Skip threshold: 85 (#12's profile bar: Gate B is skipped only when your confidence is "
+        "strictly above it).")
     # Positive controls: lld-review gets no bar; an unrecorded unit gets none either.
-    assert "Skip threshold" not in ctx("ROLE: lld-review ISSUE: 12 EPIC: 9")
-    assert "Skip threshold" not in ctx("ROLE: arch-review ISSUE: 13 EPIC: 9")
+    assert "Skip threshold" not in prompt("ROLE: lld-review ISSUE: 12 EPIC: 9")
+    assert "Skip threshold" not in prompt("ROLE: arch-review ISSUE: 13 EPIC: 9")
 
 
 def test_reviewers_may_still_read_and_restore(sdlc_repo):
