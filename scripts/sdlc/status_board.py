@@ -28,7 +28,7 @@ _STYLE = ("body{font:15px/1.5 system-ui,sans-serif;max-width:60rem;margin:2rem a
 def _inline(text: str) -> str:
     """Escape (issue titles and reasons are untrusted), then turn https-only links into anchors."""
     out = _MD_LINK.sub(lambda m: f'<a href="{m.group(2)}">{m.group(1)}</a>',
-                       html.escape(text, quote=False))
+                       html.escape(text))
     return re.sub(r"^_(.*)_$", r"<em>\1</em>", out)
 
 
@@ -220,7 +220,7 @@ def _index(gh, now: datetime) -> dict:
 def cmd_set_artifact(gh, number: int, url: str, now: Optional[datetime] = None) -> dict:
     """Record the board's url (and this publish's time and session) in the issue's body
     marker, replacing any earlier one."""
-    if not re.fullmatch(r"https://\S+", url or ""):
+    if not re.fullmatch(r"https://[^\s\"'<>]+", url or ""):
         raise GhError(f"--url must be an https url without spaces, got {url!r}")
     unit = gh.issue_epic_info(number)
     if not (is_epic(unit) or is_initiative(unit)):

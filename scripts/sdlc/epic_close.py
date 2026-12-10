@@ -444,24 +444,27 @@ def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
     # the reconcile and the epic PR. Suites the profile defers are not demanded here.
     base = epic_base(gh, epic, all_issues)
     deferred: tuple = ()
-    initiative = None
-    if base != base_branch():
-        by_number = {i["number"]: i for i in all_issues}
-        initiative = initiative_of_in(by_number, epic)
+    # Only an Epic landing into its Initiative's branch is Initiative work; a hotfix Epic's
+    # base is the release branch, which is neither.
+    initiative = initiative_of_in({i["number"]: i for i in all_issues}, epic)
+    if initiative is None or base != initiative_branch(initiative["number"]):
+        initiative = None
+    else:
         deferred = tuple(resolve_initiative_profile(initiative)["deferSuites"])
     target = {"base": base}
-    merged_prs = gh.pr_list_for_branch(branch, state="merged")
-    if merged_prs and not _epic_branch_moved_since_merge(gh, branch):
-        # A repeat call after the merge: `origin/epic-<n>` is gone, so never compare it.
-        return _finish_epic_close(gh, epic, detail, merged_prs[0]["number"], children,
-                                  all_issues, repo_path, runner, {"recovered": True, **target},
-                                  base=base)
+    # Before recovery: a reopened Bugs Epic with a new open gap must never re-close.
     open_children = [c["number"] for c in children if c["state"] != "CLOSED"
                      and not manual_check_waits_on(detail, c)]
     if open_children:
         return {"epic": epic, "merged": False, "open_children": open_children,
                 "reason": f"{len(open_children)} child issue(s) still open: "
                           f"{', '.join(f'#{n}' for n in open_children)}"}
+    merged_prs = gh.pr_list_for_branch(branch, state="merged")
+    if merged_prs and not _epic_branch_moved_since_merge(gh, branch):
+        # A repeat call after the merge: `origin/epic-<n>` is gone, so never compare it.
+        return _finish_epic_close(gh, epic, detail, merged_prs[0]["number"], children,
+                                  all_issues, repo_path, runner, {"recovered": True, **target},
+                                  base=base)
     if not children and not closes:
         # An Initiative's Bugs Epic that never got a bug: nothing to land, just close it.
         return _finish_epic_close(gh, epic, detail, None, children, all_issues, repo_path,
@@ -478,7 +481,7 @@ def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
                     "reason": cleaned["worktree_clean"]["reason"]}
         return None
 
-    if base != base_branch():
+    if initiative is not None:
         # An Epic cut before its Initiative opted in: stand the initiative branch up first.
         ensure_branch_on_origin(repo_path, base, runner=runner)
     verifying = bool(_close_epic_exploratory_problems(gh, epic, branch, carry_forward, base))
@@ -578,7 +581,7 @@ def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
             title=f"{detail['title']} — epic integration (#{epic})",
             body=f"Integration of every child of #{epic}"
                  + (f" into `{base}` (the Initiative's branch; it reaches `{base_branch()}` at "
-                    f"initiative close)" if base != base_branch() else "")
+                    f"initiative close)" if initiative is not None else "")
                  + f".\n\nCloses #{epic}" + (f"\n\n{CI_LOCAL_MARKER}" if ci_local else ""),
             draft=True)
         if ci_local:

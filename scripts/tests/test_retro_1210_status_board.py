@@ -71,7 +71,7 @@ def test_set_artifact_writes_then_replaces_one_marker(boards, monkeypatch):
     assert s.cmd_status_board(gh, 2, now=NOW)["artifact_url"] == "https://claude.ai/artifact/B"
 
 
-@pytest.mark.parametrize("url", ["http://x", "https://a b", ""])
+@pytest.mark.parametrize("url", ["http://x", "https://a b", "", 'https://a"x', "https://a>x"])
 def test_set_artifact_refuses_a_bad_url(boards, url):
     with pytest.raises(s.GhError, match="https url"):
         s.cmd_set_artifact(_tree(), 2, url)
@@ -106,3 +106,11 @@ def test_html_escapes_untrusted_titles_and_links_only_https(boards):
     page = s.cmd_status_board(gh, 2, now=NOW)["html"]
     assert "<script>x" not in page and "&lt;script&gt;x&lt;/script&gt;" in page
     assert 'href="javascript' not in page
+
+
+def test_a_link_in_a_title_cannot_break_out_of_its_href(boards):
+    # Regression (review): an unescaped quote in a title link injected an attribute.
+    gh = _tree()
+    gh.issues[5]["title"] = '[x](https://a"onmouseover="alert(1)")'
+    page = s.cmd_status_board(gh, 2, now=NOW)["html"]
+    assert '"onmouseover' not in page

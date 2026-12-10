@@ -62,8 +62,20 @@ def test_close_epic_does_not_recover_when_the_epic_branch_moved_past_the_merged_
 
 def test_close_epic_recovers_when_the_branch_still_sits_at_the_merged_head():
     # Positive control: the cloud cannot delete the branch, so it stays at the merged head.
-    result = s.cmd_close_epic(_reopened("merged0"), 9)
+    gh = _reopened("merged0")
+    gh.issues[11]["state"] = "CLOSED"
+    result = s.cmd_close_epic(gh, 9)
     assert result["recovered"] is True
+
+
+def test_close_epic_never_recovers_over_an_open_gap_when_the_branch_is_gone():
+    # Regression (review): a reopened Bugs Epic whose merged epic-<n> was deleted re-closed
+    # over its new open gap Bug.
+    gh = _merged_epic()
+    gh.issues[11] = {**gh.issues[10], "state": "OPEN", "comments": []}
+    result = s.cmd_close_epic(gh, 9)
+    assert "recovered" not in result and result["open_children"] == [11]
+    assert gh.issues[9]["state"] != "CLOSED"
 
 
 # ---- close-epic-bugs-epic-issuetype ----------------------------------------------------
