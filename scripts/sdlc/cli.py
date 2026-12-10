@@ -65,6 +65,7 @@ from .cloud import (
     cmd_detach_epic, cmd_end_cloud_session, cmd_launch_cloud_epic, cmd_nudge_cloud_epic,
     cmd_record_cloud_session,
 )
+from .status_board import cmd_set_artifact, cmd_status_board
 from .issue_admin import (
     cmd_audit_issues, cmd_check_epics_closeable, cmd_create_issue, cmd_list_needs_human,
     cmd_pairing_counts, cmd_repair_issue, cmd_reparent_issue, cmd_show_issue_fields,
@@ -87,8 +88,10 @@ _FOCUS_ARGS = ("issue", "epic", "number", "initiative", "parent", "lld_task", "w
 # sub-issues (`_LISTING`, `_CLOSED_WALK`). `list-needs-human` and an unscoped `audit-issues`
 # list every open issue: Pipeline Status and Priority/Effort are issue fields, which REST
 # list filters cannot match.
-_CLOSED_WALK_BY_COMMAND = {"list-needs-human": "none", "check-epics-closeable": "childless"}
-_LISTING_BY_COMMAND = {"check-epics-closeable": lambda: [kind_filter("epic")]}
+_CLOSED_WALK_BY_COMMAND = {"list-needs-human": "none", "check-epics-closeable": "childless",
+                          "status-board": "none"}
+_LISTING_BY_COMMAND = {"check-epics-closeable": lambda: [kind_filter("epic")],
+                       "status-board": lambda: [kind_filter("initiative"), kind_filter("epic")]}
 
 
 
@@ -913,6 +916,17 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--repo-path", default=".", help="Repo whose origin holds Epic footprints")
     p.set_defaults(func=lambda a: cmd_cloud_status(get_work_item_provider(), a.number,
                                                    a.repo_path))
+    p = sub.add_parser("status-board",
+                        help="Page source for an Initiative's or Epic's status board, or --index")
+    p.add_argument("number", type=int, nargs="?", default=None, help="The Initiative or Epic")
+    p.add_argument("--index", action="store_true",
+                   help="The index of every open Initiative/Epic with a published board")
+    p.set_defaults(func=lambda a: cmd_status_board(get_work_item_provider(), a.number, a.index))
+    p = sub.add_parser("set-artifact",
+                        help="Record a status board's artifact url in its issue's body marker")
+    p.add_argument("number", type=int, help="The Initiative or Epic")
+    p.add_argument("--url", required=True)
+    p.set_defaults(func=lambda a: cmd_set_artifact(get_work_item_provider(), a.number, a.url))
     p = sub.add_parser("nudge-cloud-epic",
                         help="Send continue to an Epic's stalled cloud session")
     p.add_argument("epic", type=int)

@@ -291,3 +291,31 @@ python3 "$SDLC" nudge-cloud-epic <epic>
   nudges with no activity it returns `escalate: true`: ask the operator with the session url.
   On "abandon": `end-cloud-session <epic> --outcome abandoned`, then `launch-cloud-epic <epic>
   --relaunch` for a fresh session.
+
+## Status board
+
+With `pipeline.artifacts.enabled`, every session (local or cloud) keeps a live artifact page per
+Initiative and Epic it drives, plus one index of every running one. The board is read-only: the
+operator still answers in the session (`humanChannel`). Answering on the page is a later release.
+
+**Publish** at run start, when a gate opens or passes, when `needs-human` is raised or cleared,
+at epic close, and at session hand-over or end. A merged Task waits for the next of these.
+Publish the index at session start, hand-over and end.
+
+The board is published through the claude-artifacts MCP server.
+
+1. `status-board <n>` returns `html`, `title` and `artifact_url`. No `artifact_url`: create the
+   board with `mcp__claude-artifacts__publish_version` (no slug; `title`, `content` = `html`).
+   Else call `mcp__claude-artifacts__get_artifact` on the url for the live version, then
+   `publish_version` with that slug, `base_version` = the live version, `content` = `html`.
+2. `set-artifact <n> --url <url>` records the url, publish time and session in the issue body.
+3. `status-board --index` returns the index page and `artifact_url` (`pipeline.artifacts.indexUrl`);
+   publish it the same way. Unset: create it and ask the operator once to set `indexUrl`.
+
+Each publish rebuilds the whole page from GitHub, so parallel sessions never lose each other's
+update. A `publish_version` conflict (the base version is no longer live): `get_artifact` again
+and publish the same `html`. Never use `edit_version` or the `db_*` tools for the board. The
+`watch` / `read_comments` tools are the later answer path; do not use them yet. Tool missing (no
+`mcp__claude-artifacts__publish_version` in the session: `enableArtifact` is false or the server
+is absent): skip the board, warn once in the Step 4 report, never block.
+`enabled: false` returns `skip: true`; publish nothing.

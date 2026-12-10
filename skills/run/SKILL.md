@@ -226,6 +226,8 @@ config before the next stage and tell the operator the changed `keys`.
 
 Make **one run id per invocation** (e.g. `date +%s`-`$$`) and pass it to every `next-action`,
 `list-parallel-ready` and `start-stage`. At start, run `python3 "$SDLC" prune-stale --repo-path <p>`.
+With `pipeline.artifacts.enabled`, publish the status board and the index at the points in
+`references/cloud-mode.md`, "Status board".
 
 ```bash
 python3 "$SDLC" next-action <epic> --run-id "$RUN_ID" --sync-epic

@@ -39,6 +39,7 @@ Keep only that reply. Do it inline only for one or two tool calls whose target y
 Each background notification costs about 300 tokens of fixed harness text.
 
 - Launch a batch of agents in one message.
+- Publish the status board only at the events `cloud-mode.md`, "Status board" lists; a merged Task never publishes on its own.
 - Wait on one `Monitor` until-loop or one background command, never on stacked short sleep timers. Poll CI at the interval it changes, not every minute. In the cloud, never poll across turns (`cloud-mode.md`, "A cloud run").
 - A stage agent sends `SDLC-RESULT` once, when its stage ends. An interim "still waiting" result is a defect: tell the agent to wait on one Monitor and finish.
 
