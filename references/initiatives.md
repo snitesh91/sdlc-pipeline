@@ -111,8 +111,8 @@ Verify before the merge: an unmet requirement must never reach `main`.
 1. Delegate `sdlc:initiative-close`, naming the ref to verify: `origin/initiative-<i>` (the
    open PR's head), or `origin/main` with no initiative branch. It validates the app against
    every requirement in `product.md` and records `record-initiative-verification --outcome
-   met|unmet --sha <the commit it verified>`. A requirement that needs Stage, a store or a real device is not unmet: file it
-   as a release Task (`references/verification-rules.md`, "Local stack only").
+   met|unmet --sha <the commit it verified>`. A requirement that needs Stage, a store or a real device is not unmet: record it
+   as a release item (`references/verification-rules.md`, "Local stack only").
 2. **All met** (`clean`) → with an initiative branch, `merge-initiative-pr <initiative>`. On
    `merged: false` act on `reason` and stop until green. `behind_base` → re-run
    `open-initiative-pr` and re-attest. The `met` record names the head it verified: a moved

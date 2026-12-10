@@ -21,7 +21,7 @@ First, read `${CLAUDE_PLUGIN_ROOT}/references/stage-playbooks.md`.
 
 - Walk every requirement and acceptance criterion in `product.md`, one at a time, against the running system. Click through it, call the real endpoint, read the real response. Record what you did and saw.
 - For a failure, give the exact steps and the observed behaviour. For a pass, say how you exercised it. "Validated" without evidence counts as unchecked.
-- A requirement that only a Stage deploy, a store release or a real device can show is neither met nor unmet. List it under "release checks"; the orchestrator files it as a release Task (`${CLAUDE_PLUGIN_ROOT}/references/verification-rules.md`, "Local stack only"). It never makes the outcome `unmet`.
+- A requirement that only a Stage deploy, a store release or a real device can show is neither met nor unmet. List it under "release checks"; the orchestrator records it as a release item (`${CLAUDE_PLUGIN_ROOT}/references/verification-rules.md`, "Local stack only"). It never makes the outcome `unmet`.
 - Fix nothing.
 - Never run a dependency install. Use blocking calls. Follow the repo's `AGENTS.md` for where commands run.
 - Tear your stack down and run `git worktree remove <that path>` when done.

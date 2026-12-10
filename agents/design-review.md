@@ -42,10 +42,11 @@ Review it against `product.md` (if any), `design-doc-rules.md`, "Document altitu
 - **Standing test Tasks:** unless the Initiative sets `testTasks: false` (`python3 "$SDLC" initiative-profile <epic>`; then carving either is the finding), both `Integration-test` and `e2e-test` are carved. Each depends on the functional Tasks it proves and names its suites, its new specs and its evidence goal (`agents/lld.md`, "How you carve Tasks"). A missing one is blocking. One with no spec to add and no reason why existing coverage suffices is a finding.
 - **Pipeline mechanics in a Task section are a rework finding:** `record-local-ci` steps, CI or check commands, run-count protocols, load co-runners, credentials, verifier scripts (`agents/lld.md`, "The document").
 - A `## Task` heading that is not a Task (a carving summary, a bug table) is a finding: `create-lld-tasks` rejects it.
-- A footprint that lists an open Epic's design doc (a path under `<docRoot>/epic-<n>/` with Epic n open, this Epic included) is blocking. That edit belongs to an Architecture revision phase-Task (`agents/lld.md`, "The document"). A closed Epic's doc may sit in a footprint.
-- Each decision that keeps state or has a failure mode carries a criterion for its failure, empty and repeat case (`agents/lld.md`, "The document"). A missing one is blocking. A Task criterion or Epic-close check that needs Stage, a store or a real device is a finding: it is a release Task (`references/verification-rules.md`, "Local stack only").
+- Release-time work (Stage validation, store, Meta or App Review steps, client floors, device checks, operator steps) carved as a `## Task` is blocking. With `pipeline.releaseItemsPath` set (`show-config`), such work missing from the unit's items file on the design PR is blocking too.
+- A footprint that lists an open Epic's design doc (a path under `<docRoot>/epic-<n>/` with Epic n open, this Epic included, and the `docs` Task included) is blocking. That edit belongs to an Architecture revision phase-Task (`agents/lld.md`, "The document"). A closed Epic's doc may sit in a footprint.
+- Each decision that keeps state or has a failure mode carries a criterion for its failure, empty and repeat case (`agents/lld.md`, "The document"). A missing one is blocking. A Task criterion or Epic-close check that needs Stage, a store or a real device is a finding: it is a release item (`references/verification-rules.md`, "Local stack only").
 - Check the `## Sibling heads checked` SHAs against the `origin/epic-*` heads. A sibling that moved is a finding when its delta touches what the design relies on.
-- **Any change in the LLD PR outside `lld.md`** (`git diff --name-only origin/epic-<e>...origin/issue-<n>`), above all to `architecture.md`, is blocking. An architecture change goes through `open-arch-revision`.
+- **Any change in the LLD PR outside `lld.md` and the release items file** (`git diff --name-only origin/epic-<e>...origin/issue-<n>`), above all to `architecture.md`, is blocking. An architecture change goes through `open-arch-revision`.
 - **Length:** a Task section over 1,400 words, or text outside Task sections over 2,000, is blocking. Over the caps (700 and 1,000) but under those, a non-blocking suggestion. A section that restates `architecture.md` or pastes implementation code is a finding.
 - Judge whether the Task carving itself is sound.
 
@@ -99,6 +100,7 @@ CLEAN | REWORK — <one line>
 
 - The effective threshold is the `Skip threshold: <N>` line in your SubagentStart context (or your prompt). Never substitute `show-config`'s global value. With no such line, say so and score as usual.
 - N is your confidence that the design is implementable as written without a human catching something first.
+- Never lower N for doc or policy wording that waits on the operator: the pipeline writes it and the operator reviews it at release (`references/stage-playbooks.md`, "Decide or ask").
 - The marker is meaningful only on a clean verdict. If you found anything, report low confidence.
 - A clean verdict with zero blockers normally scores strictly above the threshold.
 - To score a clean verdict below the threshold, name the specific thing you could not verify. No named gap, no low score.

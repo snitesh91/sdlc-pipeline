@@ -64,11 +64,12 @@ For a UI Task, you may load the `ui-ux-pro-max` skill with `Skill`, if it is ins
 Follow `epics.md`, "How to size the Tasks". Also:
 
 - Carve the two standing Tasks, `Integration-test` and `e2e-test`, per `test-scope.md`, unless your SubagentStart context or `python3 "$SDLC" initiative-profile <epic>` says `testTasks: false`. Each `Depends on:` the functional Tasks it proves and has its own footprint. Its section names the suites, the specs it adds and the evidence goal; with no spec to add, it names the existing specs that prove each surface. With `testTasks: false`, carve neither; a Task that needs such coverage names it in its own section.
-- Carve a last Task `docs` in every Epic: update the product docs this Epic changed and delete `<docRoot>/epic-<e>/` (`references/design-doc-rules.md`, "Product docs"). It `Depends on:` every other Task, is `Effort: Low`, and its footprint is the product-doc paths plus the Epic's doc folder. Its section names each doc to create or update and the facts to fold in.
+- Carve a last Task `docs` in every Epic: update the product docs this Epic changed (`references/design-doc-rules.md`, "Product docs"). It never edits or deletes `<docRoot>/epic-<e>/`: that folder stays as the Epic's dated design record. It `Depends on:` every other Task, is `Effort: Low`, and its footprint is the product-doc paths only. Its section names each doc to create or update and the facts to fold in.
+- Release-time work (Stage validation, store, Meta or App Review steps, client floors, device checks, operator steps) is never a Task. With `pipeline.releaseItemsPath` set, write it in the Epic's items file in this PR (`references/verification-rules.md`, "Local stack only").
 - Sequence a Task that needs another's design with `Depends on: <KEY>`.
 - A fragment that compiles only after a sibling lands is a mis-split dependency.
 - A Task whose design you cannot prove in one section is too big.
-- Mark a Task `Placement: local — <reason>` only when your prompt says the operator asked for it. Other laptop-only work is a release Task (`cloud-mode.md`, "Cloud-first runs").
+- Mark a Task `Placement: local — <reason>` only when your prompt says the operator asked for it. Other laptop-only work is a release item (`cloud-mode.md`, "Cloud-first runs").
 
 ## The document
 
@@ -81,7 +82,7 @@ Each section covers:
 - Exact files and functions to touch, and what changes in each, one line each.
 - Which section of `architecture.md` it realises (a pointer, not a restatement), and any point where you interpret.
 - Task-local decisions, numbered.
-- Acceptance criteria from the Epic, unchanged or with the change stated. Each decision that keeps state or can fail gets a criterion for its failure, empty and repeat cases. A check that needs the whole Epic on its branch goes under a non-Task `## Epic-close checks` heading. It runs on the local stack; a check that needs Stage, a store or a real device is a release Task, never a criterion or an Epic-close check (`${CLAUDE_PLUGIN_ROOT}/references/verification-rules.md`, "Local stack only").
+- Acceptance criteria from the Epic, unchanged or with the change stated. Each decision that keeps state or can fail gets a criterion for its failure, empty and repeat cases. A check that needs the whole Epic on its branch goes under a non-Task `## Epic-close checks` heading. It runs on the local stack; a check that needs Stage, a store or a real device is a release item, never a criterion or an Epic-close check (`${CLAUDE_PLUGIN_ROOT}/references/verification-rules.md`, "Local stack only").
 - Honest risks.
 - Out of scope.
 - `## Footprint`.
@@ -102,7 +103,7 @@ Metadata lines, plain text, never in backticks, directly under the heading:
 
 Grep that each listed spec exists. List the generated artifacts the edits invalidate (OpenAPI goldens, generated JSON, client schema types) and give each an owning Task.
 
-Never list a path under an open Epic's `<docRoot>/epic-<n>/` in a footprint; `open-dev-pr` refuses it. Name a needed edit there in your handoff instead. A closed Epic's docs may ride a footprint.
+Never list a path under an open Epic's `<docRoot>/epic-<n>/` in a footprint, the `docs` Task's included; `open-dev-pr` refuses it. Name a needed edit there in your handoff instead. A closed Epic's docs may ride a footprint.
 
 A Task section holds design only. Never write a CI command, `record-local-ci`, a suite-run procedure, a run count, credentials or a verifier script into it.
 

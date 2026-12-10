@@ -26,8 +26,8 @@ decides which side owns an Epic; the two never work on the same Epic. A run need
   launch it (`prompt` `/sdlc:run <initiative>`, then `record-cloud-session <initiative>
   --session …`) so it closes.
 - **Laptop-only work** (a real phone, an emulator, Stage, a host the cloud denies) is a
-  release Task under the product's standing backlog Epic, which stays local-placed
-  (`references/verification-rules.md`, "Local stack only"). Never a local Task inside a cloud
+  release item (`references/verification-rules.md`, "Local stack only"); as a release Task
+  it sits under the product's standing backlog Epic, which stays local-placed. Never a local Task inside a cloud
   Epic unless the operator asks: that Epic could not close from the cloud.
 
 ## Placement rules

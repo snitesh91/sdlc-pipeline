@@ -33,5 +33,7 @@ Run `release-step <n> --repo-path <p>` and act on `action`; repeat until `ask-op
 - Then it merges `release-<n>` back into the integration base and closes the Epic.
   A back-merge `conflict` → `references/parallelism.md`, "Git-conflict handling", then re-run.
 - `action: ask-deploy`: ask the operator whether to deploy. Never dispatch a deploy.
-- Stage or device checks the operator runs after the deploy are release Tasks without
-  `release:before-merge`; list them in the ask.
+- Stage or device checks the operator runs after the deploy are release items
+  (`references/verification-rules.md`, "Local stack only"); list them in the ask.
+- List the doc and policy wording changed since the last release in the ask. The operator
+  reviews wording here, not at a gate.
