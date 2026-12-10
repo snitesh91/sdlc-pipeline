@@ -16,7 +16,7 @@ A design stage commits its doc on branch `issue-<n>` at one path. An Epic's arch
 | `architecture.md` | `architecture`: an Epic's Architecture-phase or revision Task, or a standing child |
 | `lld.md` | `lld`: an Epic's LLD-phase Task. One `## Task` section per Task |
 
-- These are working files. An Epic's `docs` Task deletes `epic-<e>/` once the product docs hold what is still true (`references/design-doc-rules.md`, "Product docs").
+- These are working files. An Epic's `docs` Task folds what is still true into the product docs; `epic-<e>/` stays as the dated design record (`references/design-doc-rules.md`, "Product docs").
 - No other file goes in your doc directory. Propose a fourth doc in your handoff; do not create it.
 - Write each doc so the next stage works from it alone.
 - Edit a doc only with `Edit`/`Write`. Never edit a doc through `Bash` (`sed`, `python`, heredoc).

@@ -111,7 +111,7 @@ drives an unlinked issue. Unlink closed sub-issues, or rotate a standing epic be
 - **`Priority:`** is optional, else `pipeline.issueDefaults`. **`Effort:`** is always written;
   it sets `development`'s model tier (`hooks/model_policy.json`, `tiers`).
 - **`Placement: local — <reason>`** only when the operator asks for a local Task. Other
-  laptop-only work is a release Task (`references/cloud-mode.md`, "Cloud-first runs").
+  laptop-only work is a release item (`references/cloud-mode.md`, "Cloud-first runs").
 - Ordering comes from Footprints and `blockedBy` edges, never prose. Use `mark-blocked` only
   for a cross-epic dependency.
 

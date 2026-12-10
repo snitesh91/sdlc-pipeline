@@ -192,6 +192,8 @@
     },
     "integrationBase": "main",
     "releaseBranch": "main",
+    "_releaseItemsPath_comment": "The per-unit release items file, `{kind}` = epic|initiative|issue, `{n}` = its number (e.g. `docs/releases/items/{kind}-{n}.md`). Set: architecture/lld write release-time work (Stage validation, store/Meta/App Review steps, client floors, device checks, operator steps) there, and create-lld-tasks / file-closing-delta refuse a release-only Task. null = off: such work is a release Task (references/verification-rules.md, \"Local stack only\").",
+    "releaseItemsPath": null,
     "checks": [],
     "checkLevels": {},
     "retro": {

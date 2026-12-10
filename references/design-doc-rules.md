@@ -78,7 +78,8 @@ The living docs describe each product as it is now. They replace per-Epic docs a
 
 - Write the current state only. No Epic, Task, issue or date history.
 - Write in STE-lite. The caps are hard.
-- An Epic's `product.md`, `architecture.md` and `lld.md` are working files. The Epic's `docs` Task folds what is still true into these docs and deletes the Epic's doc folder (`agents/lld.md`, "How you carve Tasks").
+- An Epic's `product.md`, `architecture.md` and `lld.md` are working files. The Epic's `docs` Task folds what is still true into these docs (`agents/lld.md`, "How you carve Tasks"). The Epic's doc folder stays as its dated design record; no Task deletes it.
+- Release-time work (Stage validation, store, Meta or App Review steps, client floors, device checks) goes in the release items file when `pipeline.releaseItemsPath` is set, never in a Task or an acceptance criterion (`references/verification-rules.md`, "Local stack only").
 
 ## Scope alignment before `product`
 

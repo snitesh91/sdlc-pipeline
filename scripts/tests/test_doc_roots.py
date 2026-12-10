@@ -188,7 +188,7 @@ def test_show_config_and_evidence_globs_name_every_root(tmp_path):
     assert f"{BOOKSHAW}/**" in globs and f"{TIJORI}/**" in globs and globs.count("**/*.md") == 1
 
 
-# --- an Epic's `docs` Task may delete its own Epic's design docs, nothing else ---
+# --- no Task edits or deletes an open Epic's design docs, its `docs` Task included ---
 
 DOCS_LLD = """# LLD
 
@@ -216,15 +216,16 @@ def _docs_gh():
                                                                    if i["number"] == n)})()
 
 
-def test_docs_task_may_delete_its_own_epic_docs_only(single_root):
+def test_docs_task_never_deletes_its_open_epic_docs(single_root):
     root = s.DOC_ROOT
     lld = DOCS_LLD.format(root=root)
     argv = ("git", "-C", "/repo", "show", f"origin/epic-7:{root}/epic-7/lld.md")
     own = f"{root}/epic-7/lld.md"
+    # Even with the folder in its own footprint, the docs Task is refused.
     out = s.dev_pr_scope_offenders(_docs_gh(), 8, [own, "docs/features/a.md"],
                                    repo_path="/repo", runner=ScriptedRunner({argv: lld}))
-    assert out["design_docs"] == []
-    # Positive control: a sibling Task without the folder in its footprint is still refused.
-    out = s.dev_pr_scope_offenders(_docs_gh(), 9, [own], repo_path="/repo",
-                                   runner=ScriptedRunner({argv: lld}))
     assert out["design_docs"] == [own]
+    # Positive control: the product-doc edit alone is clean.
+    out = s.dev_pr_scope_offenders(_docs_gh(), 8, ["docs/features/a.md"], repo_path="/repo",
+                                   runner=ScriptedRunner({argv: lld}))
+    assert out == {"design_docs": [], "foreign_footprint": []}

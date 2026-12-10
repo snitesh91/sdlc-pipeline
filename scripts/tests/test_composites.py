@@ -752,6 +752,21 @@ def test_file_closing_delta_refuses_a_standing_epic_and_an_unknown_effort(monkey
     assert "Effort" in result["error"] and not [n for n in gh.issues if n > 10]
 
 
+def test_file_closing_delta_refuses_release_only_work_when_an_items_file_is_set(monkeypatch):
+    monkeypatch.setitem(s.PIPELINE, "releaseItemsPath", "docs/releases/items/{kind}-{n}.md")
+    gh = _delta_ready(monkeypatch)
+    result = s.cmd_file_closing_delta(gh, 9, "Stage check: OTP lands on a real phone", "b")
+    assert result["refused"] is True and "release items file" in result["reason"]
+    assert not [n for n in gh.issues if n > 10]
+    # Positive control: an ordinary bug files; so does a local `Manual check:` Task title.
+    assert s.cmd_file_closing_delta(gh, 9, "Images 500 in dev", "b")["ok"] is True
+    assert s.release_only_refusal("Manual check: export opens") is None
+    assert s.release_only_refusal("Operator step: upload the store listing")
+    # Off by default: nothing is refused.
+    monkeypatch.setitem(s.PIPELINE, "releaseItemsPath", None)
+    assert s.release_only_refusal("Release check: App Review") is None
+
+
 def test_cli_file_closing_delta(monkeypatch):
     gh = _delta_ready(monkeypatch)
     code, out = _cli(monkeypatch, gh, ["file-closing-delta", "9", "--title", "t", "--body", "b",

@@ -196,6 +196,10 @@ _PIPELINE_DEFAULTS = {
     # from `integrationBase` every pipeline merge into it needs `--operator-confirmed`.
     "integrationBase": "main",
     "releaseBranch": "main",
+    # `releaseItemsPath`: the per-unit release items file (`{kind}-{n}` -> `epic-12`), e.g.
+    # `docs/releases/items/{kind}-{n}.md`. Set, release-time work goes there and
+    # create-lld-tasks / file-closing-delta refuse a release-only Task. None = feature off.
+    "releaseItemsPath": None,
     # `checks`: ordered `{head: issue|epic|initiative|release, base: <glob>, level}` rules, first
     # match wins; `checkLevels`: level -> shell command ("" = unit tests of changed files only).
     # No matching rule = no level (the repo's pre-PR command and required suites, as before).
