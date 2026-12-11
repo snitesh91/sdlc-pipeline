@@ -65,7 +65,7 @@ from .cloud import (
     cmd_detach_epic, cmd_end_cloud_session, cmd_launch_cloud_epic, cmd_nudge_cloud_epic,
     cmd_record_cloud_session,
 )
-from .status_board import cmd_set_artifact, cmd_status_board
+from .status_board import board_dir, cmd_set_artifact, cmd_status_board
 from .issue_admin import (
     cmd_audit_issues, cmd_check_epics_closeable, cmd_create_issue, cmd_list_needs_human,
     cmd_pairing_counts, cmd_repair_issue, cmd_reparent_issue, cmd_show_issue_fields,
@@ -921,7 +921,11 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("number", type=int, nargs="?", default=None, help="The Initiative or Epic")
     p.add_argument("--index", action="store_true",
                    help="The index of every open Initiative/Epic with a published board")
-    p.set_defaults(func=lambda a: cmd_status_board(get_work_item_provider(), a.number, a.index))
+    p.add_argument("--out", default=None,
+                   help="Write the page and its mockups here (default: <git dir>/sdlc-board/<n>)")
+    p.set_defaults(func=lambda a: cmd_status_board(
+        get_work_item_provider(), a.number, a.index,
+        out_dir=a.out or board_dir("index" if a.index else str(a.number))))
     p = sub.add_parser("set-artifact",
                         help="Record a status board's artifact url in its issue's body marker")
     p.add_argument("number", type=int, help="The Initiative or Epic")

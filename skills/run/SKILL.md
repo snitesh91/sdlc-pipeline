@@ -228,7 +228,8 @@ Make **one run id per invocation** (e.g. `date +%s`-`$$`) and pass it to every `
 `list-parallel-ready` and `start-stage`. At start, run `python3 "$SDLC" prune-stale --repo-path <p>`.
 With `pipeline.artifacts.enabled`, publish the status board and the index at the points in
 `references/cloud-mode.md`, "Status board". **A `board_due` in any `next-action` result:
-run its `commands` before anything else**, passing your run id to `set-artifact`.
+run its `commands` before anything else**, passing your run id to `set-artifact`. Load the
+artifact tools with `ToolSearch` before calling them missing.
 
 ```bash
 python3 "$SDLC" next-action <epic> --run-id "$RUN_ID" --sync-epic
