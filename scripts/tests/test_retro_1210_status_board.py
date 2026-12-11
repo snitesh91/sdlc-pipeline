@@ -40,23 +40,72 @@ def test_board_is_off_unless_enabled():
                    "reason": "pipeline.artifacts.enabled is off: publish nothing"}
 
 
-def test_epic_board_lists_what_waits_on_the_operator_tasks_prs_and_the_session(boards):
-    out = s.cmd_status_board(_tree(), 2, now=NOW)
+def test_epic_board_shows_what_runs_waits_and_the_session_not_every_task(boards):
+    gh = _tree()
+    gh.issues[2]["body"] = "## Goal\n\nTake **card** payments at [checkout](https://x).\n\n<!-- m -->"
+    gh.issues.update({9: {**gh.issues[8], "number": 9, "state": "OPEN", "title": "Queued one"}})
+    out = s.cmd_status_board(gh, 2, now=NOW)
     md = out["html"]
-    assert out["kind"] == "epic" and out["waiting"] == 2 and out["artifact_url"] is None
-    assert "<li>Gate (awaiting-human-review): <a href=\"https://github.com/" in md and "#6</a> Design" in md
-    assert "Needs you: <a href=" in md and "#7</a> Copy — pick the refund wording</li>" in md
-    assert "1 of 4 Tasks closed." in md
-    assert "<td>development</td><td>in-progress</td><td><a href=" in md and "#40</a></td>" in md
-    assert "Cloud session: https://claude.ai/code/session_01AAA" in md
+    assert out["kind"] == "epic" and out["waiting"] == 2 and out["running"] == 1
+    assert out["artifact_url"] is None
+    assert '<p class="sum">Take card payments at checkout.</p>' in md
+    assert "<b>Approve the design</b>: <a href=" in md and "#6 Design</a>" in md
+    assert "<b>Needs your answer</b>: <a href=" in md and "#7 Copy</a> — pick the refund wording" in md
+    assert "<b>1/5</b>Tasks done" in md and "<b>1</b>queued" in md
+    assert '#5 Build API</a></h3><p class="stage">Building · <a href=' in md and "PR #40</a>" in md
+    assert "Queued one" not in md  # queued work is a count, not a row
+    assert "Cloud session <a href=\"https://claude.ai/code/session_01AAA" in md
     assert "2026-10-03 17:00 UTC+05:30" in md  # NOW in IST
 
 
-def test_initiative_board_rolls_up_its_epics_and_links_the_index(boards):
+def test_initiative_board_groups_running_work_under_its_epic(boards):
     md = s.cmd_status_board(_tree(), 1, now=NOW)["html"]
-    assert md.startswith("<!DOCTYPE html>") and "<h1>Initiative <a href=" in md
-    assert "0 of 1 Epics closed." in md
-    assert "#7</a> Copy" in md and "All running boards: https://claude.ai/artifact/IDX" in md
+    assert md.startswith("<!DOCTYPE html>") and "<h1><a href=" in md
+    assert "<b>0/1</b>Epics done" in md
+    assert md.index("#2 Payments</a></h3>") < md.index("#5 Build API</a></h3>")
+    assert "#7 Copy</a>" in md and "All running boards</a>" in md
+
+
+def test_running_units_show_their_mockups_and_out_dir_writes_them(boards, monkeypatch, tmp_path):
+    import sdlc.status_board as sb
+    monkeypatch.setattr(sb, "mockup_files", lambda gh, i: (
+        ("origin/issue-5", [f"d/issue-5/mockups/s{k}.png" for k in range(9)])
+        if i["number"] == 5 else (None, [])))
+    monkeypatch.setattr(sb, "_git", lambda *a, text=True: b"PNG" if a[0] == "show" else "abc\n")
+    out = s.cmd_status_board(_tree(), 2, now=NOW, out_dir=str(tmp_path / "b"))
+    names = [f["as"] for f in out["files"]]
+    assert names[0] == "index.html" and len(names) == 1 + sb.MOCKUPS_PER_UNIT
+    assert (tmp_path / "b" / "mockups" / "5" / "s0.png").read_bytes() == b"PNG"
+    page = (tmp_path / "b" / "index.html").read_text()
+    assert '<img src="mockups/5/s0.png"' in page and "/tree/abc/d/issue-5/mockups\">All 9 mockups" in page
+
+
+def test_an_html_mockup_set_ships_its_siblings_and_shows_pages(boards, monkeypatch, tmp_path):
+    import sdlc.status_board as sb
+    d = "d/issue-5/mockups"
+    monkeypatch.setattr(sb, "mockup_files", lambda gh, i: (
+        ("HEAD", [f"{d}/a.html", f"{d}/demo.html"]) if i["number"] == 5 else (None, [])))
+    ls = f"{d}/a.html\n{d}/b.html\n{d}/demo.html\n{d}/mock.css\n{d}/sub"
+    monkeypatch.setattr(sb, "_git", lambda *a, text=True:
+                        b"x" if a[0] == "show" else ls if a[0] == "ls-tree" else "abc\n")
+    out = s.cmd_status_board(_tree(), 2, now=NOW, out_dir=str(tmp_path / "b"))
+    assert [f["as"] for f in out["files"]][1:] == \
+        ["mockups/5/a.html", "mockups/5/mock.css"]
+    page = (tmp_path / "b" / "index.html").read_text()
+    assert '<iframe src="mockups/5/a.html"' in page and 'src="mockups/5/demo.html"' not in page
+
+
+def test_summary_skips_headings_and_markers_and_shortens():
+    assert s_sb().summary("<!-- x -->\n# T\n\n---\n\nOne two.") == "One two."
+    assert s_sb().summary("word " * 100, limit=20).endswith("…")
+    assert s_sb().summary(None) == ""
+    assert s_sb().summary("Found by X.\n\n## Goal\n\n- Move it.\n- Add it.\n\n## Scope\n\nNo.") \
+        == "Move it. Add it."
+
+
+def s_sb():
+    import sdlc.status_board as sb
+    return sb
 
 
 def test_set_artifact_writes_then_replaces_one_marker(boards, monkeypatch):

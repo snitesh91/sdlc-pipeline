@@ -295,29 +295,35 @@ python3 "$SDLC" nudge-cloud-epic <epic>
 ## Status board
 
 With `pipeline.artifacts.enabled`, every session (local or cloud) keeps a live artifact page per
-Initiative and Epic it drives, plus one index of every running one. The board is read-only: the
-operator still answers in the session (`humanChannel`). Answering on the page is a later release.
+Initiative and Epic it drives, plus one index of every running one. The page shows, in plain
+words: a one-line summary, done/running/waiting/queued counts, what waits on the operator, each
+running unit (what it is, what it is doing, its PR, its mockups), grouped by Epic on an
+Initiative board, and blockers. Queued work is a count, never a row. The board is read-only: the
+operator still answers in the session (`humanChannel`).
 
 **Publish** at run start, when a gate opens or passes, when `needs-human` is raised or cleared,
-at epic close, and at session hand-over or end. A merged Task waits for the next of these.
-Publish the index at session start, hand-over and end.
+when a unit starts or leaves a stage, at epic close, and at session hand-over or end. Publish
+the index at session start, hand-over and end.
 
-The board is published through the claude-artifacts MCP server.
+**Tools.** The board needs `mcp__claude-artifacts__publish_files` and `get_artifact`. They are
+often deferred: load both with `ToolSearch` (`select:mcp__claude-artifacts__publish_files,mcp__claude-artifacts__get_artifact`)
+before deciding they are missing. Only when `ToolSearch` finds neither, skip the board and warn
+once in the Step 4 report; never block.
 
-1. `status-board <n>` returns `html`, `title` and `artifact_url`. No `artifact_url`: create the
-   board with `mcp__claude-artifacts__publish_version` (no slug; `title`, `content` = `html`).
-   Else call `mcp__claude-artifacts__get_artifact` on the url for the live version, then
-   `publish_version` with that slug, `base_version` = the live version, `content` = `html`.
-2. `set-artifact <n> --url <url> --run-id <run-id>` records the url, publish time, session and
+1. `status-board <n>` writes `index.html` and the running units' mockups to a local folder and
+   returns `files` (`as`, `path`), `title` and `artifact_url`. View the files (the page and the
+   images) before publishing them.
+2. No `artifact_url`: `publish_files` with `files` as returned, `title`, `icon` `chart`, no slug.
+   Else `get_artifact` on the url for the live version, then `publish_files` with that slug,
+   `base_version` = the live version, `mode` `replace`, and `files`.
+3. `set-artifact <n> --url <url> --run-id <run-id>` records the url, publish time, session and
    run in the issue body. Until this run records one, `next-action` returns `board_due` with
    these commands: the run-start publish never depends on remembering this section.
-3. `status-board --index` returns the index page and `artifact_url` (`pipeline.artifacts.indexUrl`);
-   publish it the same way. Unset: create it and ask the operator once to set `indexUrl`.
+4. `status-board --index` does the same for the index (`pipeline.artifacts.indexUrl`). Unset:
+   create it and ask the operator once to set `indexUrl`.
 
 Each publish rebuilds the whole page from GitHub, so parallel sessions never lose each other's
-update. A `publish_version` conflict (the base version is no longer live): `get_artifact` again
-and publish the same `html`. Never use `edit_version` or the `db_*` tools for the board. The
-`watch` / `read_comments` tools are the later answer path; do not use them yet. Tool missing (no
-`mcp__claude-artifacts__publish_version` in the session: `enableArtifact` is false or the server
-is absent): skip the board, warn once in the Step 4 report, never block.
+update. A conflict (the base version is no longer live): `get_artifact` again and publish the
+same files. Never use `edit_version`, `publish_version` or the `db_*` tools for the board. The
+`watch` / `read_comments` tools are the later answer path; do not use them yet.
 `enabled: false` returns `skip: true`; publish nothing.
