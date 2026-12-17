@@ -15,6 +15,7 @@ from .github import (
 )
 from .units import PLACEMENTS, PlacementMismatch, cmd_doc_root, cmd_initiative_profile
 from .evidence import LOCAL_CI_SUITES, REVIEW_ROLES
+from .agent_result import cmd_agent_result
 from .epic_close import (
     INITIATIVE_VERIFICATION_OUTCOMES, cmd_check_initiative_closeable, cmd_close_epic,
     brief_close_epic, cmd_close_initiative, cmd_merge_initiative_pr, cmd_open_initiative_pr,
@@ -926,6 +927,11 @@ def main(argv: Optional[list] = None) -> int:
     p.set_defaults(func=lambda a: cmd_status_board(
         get_work_item_provider(), a.number, a.index,
         out_dir=a.out or board_dir("index" if a.index else str(a.number))))
+    p = sub.add_parser("agent-result",
+                        help="A finished agent's SDLC-RESULT and final text, from its transcript")
+    p.add_argument("path", help="The agent's transcript (`<session dir>/subagents/agent-<id>.jsonl`) "
+                                "or its task output file")
+    p.set_defaults(func=lambda a: cmd_agent_result(a.path))
     p = sub.add_parser("set-artifact",
                         help="Record a status board's artifact url in its issue's body marker")
     p.add_argument("number", type=int, help="The Initiative or Epic")

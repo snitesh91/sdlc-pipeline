@@ -5709,6 +5709,8 @@ def test_merge_pr_refuses_behind_base_when_delta_touches_suite_covered_files():
     assert result["behind_base"] == 2
     assert "suite-covered" in result["reason"]
     assert not any(call[:3] == ["gh", "pr", "merge"] for call in runner.calls)
+    # Epic #8773: the orchestrator ran prepare-rework just to sync; the refusal names the command.
+    assert result["sync_command"] == "sync-branch 9 --repo-path <p>"
 
 
 def test_merge_pr_carries_attestation_forward_when_behind_base_is_docs_only():

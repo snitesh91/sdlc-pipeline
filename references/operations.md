@@ -19,6 +19,8 @@
 ## Auto-mode classifier denies a composite
 
 - The classifier can deny a heavy composite (e.g. `finish-lld`) even under a `Bash(python3 "$SDLC" *)` allow rule. Ask the operator to switch the session out of auto mode (or restart with `sdlc-run <n> --permission-mode default`), then re-run the command. Composites are idempotent.
+- Auto mode's classifier judges a raw `git push origin issue-<n>` as risky even under `allow: ["Bash"]`. Push a Task branch through its control-plane command (`open-dev-pr`, `sync-branch`), never by hand. The operator may add an auto-mode allow rule for `git push origin issue-*`.
+- A PreToolUse hook that rewrites a command (e.g. rtk's `rtk git push ...`) can make the classifier answer "Classifier unavailable". It is not a denial and not an outage: reissue the same call once.
 - A denied `git push` or `open-dev-pr` never parks a finished unit. Run the denied step from the main thread (or ask the operator to approve it), then resume the agent for its remaining exit actions. The operator can add the allow rules below.
 - When the main thread is denied too: `mark-needs-human <n> --reason "..." --classifier-denied <step> --run-id "$RUN_ID"`. The worktree is kept. The next run's `next-action` returns it as `resume` (`reason_code: classifier_denied`, `denied_step`): retry `denied_step` first. The run that parked it never resumes it.
 - A classifier **outage** (every state-changing call errors while reads work) is not a denial and not a stage failure. Resume the agent to retry its exit action once the classifier answers. Never re-run the stage. You may record a review's reported verdict yourself (SKILL.md, "After the subagent returns").

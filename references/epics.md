@@ -333,7 +333,9 @@ untracked output before a reconcile or the merge, and refuses on a tracked chang
 **Every manual-testing finding is its own `Bug`:** `file-closing-delta <epic> --title ..
 --body .. [--priority P] [--effort E] [--start | --defer]`. `--start` = close-blocker lane.
 `--defer` files it under the Initiative's Bugs Epic instead, or directly under the open
-Initiative when it has none.
+Initiative when it has none. `--priority` takes only a configured option
+(`priorityOptionIds`); a severity word (Blocker, Critical, Normal, Low) is never one. Omit it to
+take `issueDefaults.priority`.
 
 **Fix now or defer, for every bug an Epic finds in its own code** (development, review, test
 Tasks, the exploratory pass). Decide it yourself; never ask the operator:

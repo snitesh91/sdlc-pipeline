@@ -213,7 +213,8 @@ is cloud-only: never add it to the driven repo's `.claude/settings.json`, which 
 { "permissions": {
     "allow": ["Bash", "Read", "Edit(//tmp/**)", "Write(//tmp/**)",
               "mcp__claude-code-remote__send_message", "mcp__claude-code-remote__get_session",
-              "mcp__claude-code-remote__list_sessions", "mcp__claude-code-remote__list_events"],
+              "mcp__claude-code-remote__list_sessions", "mcp__claude-code-remote__list_events",
+              "Artifact", "mcp__claude-artifacts__publish_files", "mcp__claude-artifacts__get_artifact"],
     "ask": ["Bash(gh workflow run *)", "Bash(tofu apply *)", "Bash(terraform apply *)",
             "Bash(gcloud *)", "Bash(vercel *)"] } }
 ```
@@ -305,20 +306,29 @@ operator still answers in the session (`humanChannel`).
 when a unit starts or leaves a stage, at epic close, and at session hand-over or end. Publish
 the index at session start, hand-over and end.
 
-**Tools.** The board needs `mcp__claude-artifacts__publish_files` and `get_artifact`. They are
-often deferred: load both with `ToolSearch` (`select:mcp__claude-artifacts__publish_files,mcp__claude-artifacts__get_artifact`)
-before deciding they are missing. Only when `ToolSearch` finds neither, skip the board and warn
-once in the Step 4 report; never block.
+**Approval.** `pipeline.artifacts.enabled` is the operator's approval for every board publish.
+Never ask before one. The board is read-only, so it needs no wake or watch: when a publish
+reports `mint_needs_approval` or "Not watching", take no action and never ask about it.
 
-1. `status-board <n>` writes `index.html` and the running units' mockups to a local folder and
-   returns `files` (`as`, `path`), `title` and `artifact_url`. View the files (the page and the
-   images) before publishing them.
-2. No `artifact_url`: `publish_files` with `files` as returned, `title`, `icon` `chart`, no slug.
-   Else `get_artifact` on the url for the live version, then `publish_files` with that slug,
-   `base_version` = the live version, `mode` `replace`, and `files`.
-3. `set-artifact <n> --url <url> --run-id <run-id>` records the url, publish time, session and
-   run in the issue body. Until this run records one, `next-action` returns `board_due` with
-   these commands: the run-start publish never depends on remembering this section.
+**Tools.** Hosts differ. Use the first one this session has; load deferred tools with
+`ToolSearch` (`select:Artifact` or `select:mcp__claude-artifacts__publish_files,mcp__claude-artifacts__get_artifact`)
+before deciding they are missing:
+- `Artifact`: publish by `file_path`; give `icon` `chart` on the first publish only; update
+  by the same `file_path` or the recorded url.
+- `mcp__claude-artifacts__publish_files` with `get_artifact` (step 2).
+Only when neither exists, skip the board and say so once in the Step 4 report; never block.
+
+1. `status-board <n> --out <scratchpad>/sdlc-board/<n>` writes `index.html` and the running
+   units' mockups and returns `files` (`as`, `path`), `title` and `artifact_url`. Pass the
+   session scratchpad when it has one: the publish tools refuse other folders. View the files
+   (the page and the images) before publishing them.
+2. No `artifact_url`: publish the files with `title` and `icon` `chart`, no slug. Else update
+   it: with `publish_files`, `get_artifact` on the url for the live version, then
+   `publish_files` with that slug, `base_version` = the live version, `mode` `replace`, and `files`.
+3. `set-artifact <n> --url <url> --run-id <run-id>` records the url, publish time, session,
+   run and the unit tree's state in the issue body. `next-action` returns `board_due` with
+   these commands until this run records one, and again whenever a unit changes stage or
+   status after it: the publish never depends on remembering this section.
 4. `status-board --index` does the same for the index (`pipeline.artifacts.indexUrl`). Unset:
    create it and ask the operator once to set `indexUrl`.
 

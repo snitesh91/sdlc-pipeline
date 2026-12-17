@@ -27,6 +27,8 @@ On a first round over the fan-out bar with no `Agent` tool, do not review serial
 2. **Orchestrator:** launch one `general-purpose` agent per axis in one message, each prompt's first line `PARENT: <agent role> ISSUE: <n> AXIS: <axis>`, where `<agent role>` is `product-review`, `design-review` or `pr-review` (the guards then hold the agent read-only) followed by its brief, at the role's fan-out model (`show-config` → `fanout.<role>.model`), at most `maxChildren` at once. Save each reply to `<worktree>/.sdlc-scratch/review-<n>/<axis>.md`. Resume the review agent with `SendMessage`: "axis replies are in `.sdlc-scratch/review-<n>/`".
 3. **You, resumed:** read the axis files, verify every candidate, form the verdict, post it and run your exit actions. State axis coverage as `fanout: orchestrator`.
 
+**Orchestrator, when the reviewer cannot be resumed** (a restart lost it): launch one fresh reviewer whose first prompt says "axis replies are in `.sdlc-scratch/review-<n>/`; start at step 3". Never re-run axes that have a reply file.
+
 ## A fan-out child's reply is terse too
 
 A child's reply follows "The handback is terse" (`references/stage-playbooks.md`), capped at **1,200 characters**:

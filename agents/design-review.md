@@ -48,6 +48,7 @@ Review it against `product.md` (if any), `design-doc-rules.md`, "Document altitu
 - Check the `## Sibling heads checked` SHAs against the `origin/epic-*` heads. A sibling that moved is a finding when its delta touches what the design relies on.
 - **Any change in the LLD PR outside `lld.md` and the release items file** (`git diff --name-only origin/epic-<e>...origin/issue-<n>`), above all to `architecture.md`, is blocking. An architecture change goes through `open-arch-revision`.
 - **Length:** a Task section over 1,400 words, or text outside Task sections over 2,000, is blocking. Over the caps (700 and 1,000) but under those, a non-blocking suggestion. A section that restates `architecture.md` or pastes implementation code is a finding.
+- **An access gate or permission check** (a role, plan or mode that blocks writes): grep every caller of the gated routes, handlers or actions in each client app. A caller missing from the Tasks' footprints is blocking.
 - Judge whether the Task carving itself is sound.
 
 ## Verify against the real codebase

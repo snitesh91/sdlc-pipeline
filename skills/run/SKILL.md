@@ -1,7 +1,7 @@
 ---
 name: run
 description: Use when the operator invokes /sdlc:run <epic> to drive a GitHub-Issues Initiative or Epic and its child issues through the auto-SDLC stages to merge, or asks to resume, unblock, retro, or continuously run that pipeline. Requires an sdlc-pipeline.config.json in the target repo.
-allowed-tools: mcp__claude-code-remote__send_message, mcp__claude-code-remote__get_session, mcp__claude-code-remote__list_sessions, mcp__claude-code-remote__list_events
+allowed-tools: mcp__claude-code-remote__send_message, mcp__claude-code-remote__get_session, mcp__claude-code-remote__list_sessions, mcp__claude-code-remote__list_events, Artifact, mcp__claude-artifacts__publish_files, mcp__claude-artifacts__get_artifact
 ---
 
 # Auto SDLC over GitHub Issues
@@ -228,8 +228,8 @@ Make **one run id per invocation** (e.g. `date +%s`-`$$`) and pass it to every `
 `list-parallel-ready` and `start-stage`. At start, run `python3 "$SDLC" prune-stale --repo-path <p>`.
 With `pipeline.artifacts.enabled`, publish the status board and the index at the points in
 `references/cloud-mode.md`, "Status board". **A `board_due` in any `next-action` result:
-run its `commands` before anything else**, passing your run id to `set-artifact`. Load the
-artifact tools with `ToolSearch` before calling them missing.
+run its `commands` before anything else**, passing your run id to `set-artifact`. Never ask
+the operator before a board publish.
 
 ```bash
 python3 "$SDLC" next-action <epic> --run-id "$RUN_ID" --sync-epic

@@ -790,10 +790,11 @@ def cmd_merge_pr(gh: GitHub, pr_number: int, issue: int, repo_path: str = ".",
         base_delta = gh.base_delta_files(issue_branch(issue), base=base)
         if base_delta_needs_reattest(base_delta):
             return {"pr": pr_number, "issue": issue, "merged": False, "behind_base": behind,
-                    "base": base,
+                    "base": base, "sync_command": f"sync-branch {issue} --repo-path <p>",
                     "reason": f"branch {issue_branch(issue)} is {behind} commit(s) behind {base} -- CI ran "
-                              f"on a stale base that changed suite-covered files; run sync-branch, "
-                              f"wait for fresh CI green, then re-run merge-pr"}
+                              f"on a stale base that changed suite-covered files; run "
+                              f"`sync-branch {issue} --repo-path <p>` (not prepare-rework), wait "
+                              f"for fresh CI green, then re-run merge-pr"}
         carried_forward = {"behind_base": behind, "base": base,
                             "base_delta_files": len(base_delta),
                             "carried_attestation_forward": True}
