@@ -6,6 +6,7 @@ waits on the operator, and the running units' mockups; the orchestrator publishe
 with the claude-artifacts MCP server (references/cloud-mode.md, "Status board")."""
 from __future__ import annotations
 
+import hashlib
 import html
 import os
 import re
@@ -364,19 +365,34 @@ def _index(gh, now: datetime, out_dir: Optional[str]) -> dict:
     return {**out, "html": page}
 
 
-def board_due(issue: Optional[dict], run_id: Optional[str]) -> dict:
-    """`{"board_due": {...}}` when the unit's board needs a publish this run: none yet, or
-    none recorded under `run_id` (set-artifact's `run=`). `{}` when artifacts are off. The
-    prose trigger alone was skipped (retro 2026-12-10), so `next-action` carries this."""
+def board_state(all_issues: list, number: int) -> str:
+    """A short hash of the unit's tree (state, status, stage): it changes when a unit moves."""
+    tree = [i for i in all_issues if i["number"] == number] + _descendants(all_issues, number)
+    sig = sorted((i["number"], i.get("state"), pipeline_status(i), current_stage(i)) for i in tree)
+    return hashlib.sha1(repr(sig).encode()).hexdigest()[:10]
+
+
+def board_due(issue: Optional[dict], run_id: Optional[str],
+              all_issues: Optional[list] = None) -> dict:
+    """`{"board_due": {...}}` when the unit's board needs a publish: none yet, none recorded
+    under `run_id` (set-artifact's `run=`), or, given `all_issues`, a unit moved since the
+    recorded `state=`. `{}` when artifacts are off."""
     if _disabled() or not issue:
         return {}
-    marker = artifact_marker(issue.get("body"))
-    if marker and (not run_id or marker.get("run") == run_id):
-        return {}
     n = issue["number"]
+    marker = artifact_marker(issue.get("body"))
+    if not marker:
+        why = "no board yet"
+    elif run_id and marker.get("run") != run_id:
+        why = "first publish of this run"
+    elif all_issues and marker.get("state") and marker["state"] != board_state(all_issues, n):
+        why = "a unit changed stage or status since the last publish"
+    else:
+        return {}
     return {"board_due": {
-        "number": n, "why": "no board yet" if not marker else "first publish of this run",
-        "commands": [f"status-board {n}", "status-board --index",
+        "number": n, "why": why,
+        "commands": [f"status-board {n} --out <scratchpad>/sdlc-board/{n}",
+                     "status-board --index --out <scratchpad>/sdlc-board/index",
                      f"set-artifact {n} --url <url>" + (f" --run-id {run_id}" if run_id else "")],
         "see": "references/cloud-mode.md, \"Status board\""}}
 
@@ -392,8 +408,9 @@ def cmd_set_artifact(gh, number: int, url: str, now: Optional[datetime] = None,
         raise GhError(f"#{number} is not an Epic or Initiative")
     session = own_session_id() or "local"
     run = f" run={run_id}" if run_id else ""
+    state = board_state(gh.issue_list(), number)
     marker = (f"<!-- sdlc:artifact url={url} updated={_iso(now or _utc_now())} "
-              f"session={session}{run} -->")
+              f"session={session}{run} state={state} -->")
     body = gh.issue_view(number).get("body") or ""
     body = ARTIFACT_MARKER.sub(lambda _: marker, body, count=1) if ARTIFACT_MARKER.search(body) \
         else body.rstrip() + "\n\n" + marker

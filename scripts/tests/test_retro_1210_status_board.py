@@ -178,7 +178,8 @@ def test_board_due_until_this_run_records_a_publish(boards):
     gh = _tree()
     due = board_due(gh.issues[2], "run-1")["board_due"]
     assert due["why"] == "no board yet"
-    assert due["commands"] == ["status-board 2", "status-board --index",
+    assert due["commands"] == ["status-board 2 --out <scratchpad>/sdlc-board/2",
+                               "status-board --index --out <scratchpad>/sdlc-board/index",
                                "set-artifact 2 --url <url> --run-id run-1"]
     s.cmd_set_artifact(gh, 2, "https://claude.ai/artifact/B2", now=NOW, run_id="run-1")
     assert "run=run-1" in gh.issues[2]["body"]
@@ -210,3 +211,22 @@ def test_next_action_reports_board_due(boards, monkeypatch):
     assert na.cmd_next_action(gh, A())["board_due"]["number"] == 2
     s.cmd_set_artifact(gh, 2, "https://claude.ai/artifact/B2", now=NOW, run_id="run-1")
     assert "board_due" not in na.cmd_next_action(gh, A())
+
+
+# Epic #8773: ~30 stage changes produced 7 publishes; board_due fired only once per run.
+def test_board_due_again_when_a_unit_changes_stage(boards):
+    gh = _tree()
+    s.cmd_set_artifact(gh, 2, "https://claude.ai/artifact/B2", now=NOW, run_id="run-1")
+    issues = gh.issue_list()
+    assert board_due(gh.issues[2], "run-1", issues) == {}
+    gh.issues[5]["stage"] = "pr-review"
+    due = board_due(gh.issues[2], "run-1", gh.issue_list())["board_due"]
+    assert due["why"].startswith("a unit changed stage")
+    s.cmd_set_artifact(gh, 2, "https://claude.ai/artifact/B2", now=NOW, run_id="run-1")
+    assert board_due(gh.issues[2], "run-1", gh.issue_list()) == {}
+
+
+def test_a_marker_without_state_is_not_due_within_its_run(boards):
+    gh = _tree()
+    gh.issues[2]["body"] = "<!-- sdlc:artifact url=https://claude.ai/artifact/B2 run=run-1 -->"
+    assert board_due(gh.issues[2], "run-1", gh.issue_list()) == {}

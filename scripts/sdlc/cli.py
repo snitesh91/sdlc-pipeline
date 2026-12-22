@@ -15,6 +15,7 @@ from .github import (
 )
 from .units import PLACEMENTS, PlacementMismatch, cmd_doc_root, cmd_initiative_profile
 from .evidence import LOCAL_CI_SUITES, REVIEW_ROLES
+from .agent_result import cmd_agent_result
 from .epic_close import (
     INITIATIVE_VERIFICATION_OUTCOMES, cmd_check_initiative_closeable, cmd_close_epic,
     brief_close_epic, cmd_close_initiative, cmd_merge_initiative_pr, cmd_open_initiative_pr,
@@ -24,6 +25,7 @@ from .epic_close import (
 from .gate_eval import cmd_check_gate
 from .next_action import cmd_list_ready_for_review, cmd_next_action
 from .footprint import cmd_lld_section
+from .plugin_docs import cmd_ref
 from .plugin_version import cmd_show_config
 from .worktrees import cmd_release_review_worktree, cmd_review_worktree_add, cmd_worktree_add
 from .lanes import cmd_list_design_ready, cmd_list_parallel_ready
@@ -53,7 +55,7 @@ from .checks import (
 )
 from .issue_ops import (
     cmd_close_issue, cmd_mark_blocked, cmd_mark_issue_closed, cmd_mark_needs_human,
-    cmd_reopen_epic,
+    cmd_reopen_epic, cmd_reopen_issue,
     cmd_mark_todo, cmd_place, cmd_prune_stale,
 )
 from .park import cmd_comment, cmd_edit_issue, cmd_park_finding, cmd_supersede_park_issue
@@ -62,10 +64,12 @@ from .human_channel import (
 )
 from .cloud import (
     CLOUD_SESSION_OUTCOMES, HEARTBEAT_STATES, cmd_cloud_heartbeat, cmd_cloud_status,
+    cmd_coordinate_epics,
     cmd_detach_epic, cmd_end_cloud_session, cmd_launch_cloud_epic, cmd_nudge_cloud_epic,
     cmd_record_cloud_session,
 )
 from .status_board import board_dir, cmd_set_artifact, cmd_status_board
+from .rtb import cmd_create_rtb_issue, cmd_rtb
 from .issue_admin import (
     cmd_audit_issues, cmd_check_epics_closeable, cmd_create_issue, cmd_list_needs_human,
     cmd_pairing_counts, cmd_repair_issue, cmd_reparent_issue, cmd_show_issue_fields,
@@ -89,8 +93,10 @@ _FOCUS_ARGS = ("issue", "epic", "number", "initiative", "parent", "lld_task", "w
 # list every open issue: Pipeline Status and Priority/Effort are issue fields, which REST
 # list filters cannot match.
 _CLOSED_WALK_BY_COMMAND = {"list-needs-human": "none", "check-epics-closeable": "childless",
-                          "status-board": "none"}
+                          "status-board": "none", "rtb": "none", "create-issue": "none"}
 _LISTING_BY_COMMAND = {"check-epics-closeable": lambda: [kind_filter("epic")],
+                       "rtb": lambda: [kind_filter("epic")],
+                       "create-issue": lambda: [kind_filter("epic")],  # --rtb
                        "status-board": lambda: [kind_filter("initiative"), kind_filter("epic")]}
 
 
@@ -164,6 +170,10 @@ def main(argv: Optional[list] = None) -> int:
                     help="This run's id; enables the maxTasksPerRun cap (omit = no cap)")
     p.set_defaults(func=lambda a: cmd_list_parallel_ready(
         get_work_item_provider(), a.repo_path, a.epic, a.limit, run_id=a.run_id))
+    p = sub.add_parser("ref", help="Print one section of a plugin doc, or its headings")
+    p.add_argument("file", help="A references/ file (`cloud-mode`), or an agents/ or skills/ path")
+    p.add_argument("heading", nargs="?", default=None)
+    p.set_defaults(func=lambda a: cmd_ref(a.file, a.heading))
     p = sub.add_parser("lld-section",
                         help="Print one Task's subsection of its Epic's lld.md")
     p.add_argument("--epic", type=int, required=True, help="The Epic")
@@ -333,6 +343,10 @@ def main(argv: Optional[list] = None) -> int:
     p = sub.add_parser("reopen-epic", help="Reopen a closed Bugs Epic under an open Initiative")
     p.add_argument("epic", type=int)
     p.set_defaults(func=lambda a: cmd_reopen_epic(get_work_item_provider(), a.epic))
+    p = sub.add_parser("reopen-issue", help="Reopen a closed plain issue (the operator's call)")
+    p.add_argument("issue", type=int)
+    p.add_argument("--reason", required=True)
+    p.set_defaults(func=lambda a: cmd_reopen_issue(get_work_item_provider(), a.issue, a.reason))
     p = sub.add_parser("close-issue",
                         help="Close the issue, set terminal fields, release its worktree")
     p.add_argument("issue", type=int)
@@ -527,11 +541,25 @@ def main(argv: Optional[list] = None) -> int:
                        help="The org's issue fields as projectFields.issueFieldsRest wants them "
                             "(run on the laptop; the cloud cannot read org endpoints)")
     p.set_defaults(func=lambda a: {"issueFieldsRest": cmd_show_issue_fields()})
+    p = sub.add_parser("rtb", help="The open RTB (long-lived standing) Epic per product and "
+                                   "milestone, with its free sub-issue slots")
+    p.add_argument("--milestone", default=None, help="Return the one Epic that takes its new work")
+    p.add_argument("--product", default=None,
+                   help="A `docRoots` name, or `default` for an Epic none matches")
+    p.add_argument("--hotfix", action="store_true", help="The hotfix-labelled one")
+    p.set_defaults(func=lambda a: cmd_rtb(get_work_item_provider(), a.milestone, a.product,
+                                          a.hotfix))
     p = sub.add_parser("create-issue")
     p.add_argument("--title", required=True)
     p.add_argument("--body", required=True)
-    p.add_argument("--parent", type=int, required=True,
-                    help="Parent issue (Epic for a Task, Initiative for an Epic)")
+    home = p.add_mutually_exclusive_group()
+    home.add_argument("--parent", type=int, default=None,
+                    help="Parent issue (Epic for a Task, Initiative for an Epic); only an Epic or "
+                         "Initiative may omit it")
+    home.add_argument("--rtb", default=None, metavar="MILESTONE",
+                    help="File under this milestone's RTB Epic, rolling it over when nearly full")
+    p.add_argument("--product", default=None, help="With --rtb: as for `rtb`")
+    p.add_argument("--hotfix", action="store_true", help="With --rtb: the hotfix-labelled one")
     p.add_argument("--label", action="append", default=[], dest="labels")
     p.add_argument("--type", default="Task", dest="type_name",
                     help="Native Issue Type, mandatory on every issue (default Task)")
@@ -540,9 +568,11 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--blocked-by", type=int, action="append", default=[], dest="blocked_by",
                     help="Native blockedBy edge on this open issue (repeatable); orders "
                          "an Initiative's Epics")
-    p.set_defaults(func=lambda a: cmd_create_issue(get_work_item_provider(), a.title, a.body,
-                                                    a.parent, a.labels, a.type_name,
-                                                    a.priority, a.effort, a.blocked_by))
+    p.set_defaults(func=lambda a: cmd_create_rtb_issue(
+        get_work_item_provider(), a.rtb, a.title, a.body, a.labels, a.type_name, a.priority,
+        a.effort, a.blocked_by, a.product, a.hotfix) if a.rtb else cmd_create_issue(
+        get_work_item_provider(), a.title, a.body, a.parent, a.labels, a.type_name, a.priority,
+        a.effort, a.blocked_by))
     p = sub.add_parser("mark-blocked")
     p.add_argument("issue", type=int)
     p.add_argument("--dep", type=int, required=True)
@@ -916,6 +946,13 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--repo-path", default=".", help="Repo whose origin holds Epic footprints")
     p.set_defaults(func=lambda a: cmd_cloud_status(get_work_item_provider(), a.number,
                                                    a.repo_path))
+    p = sub.add_parser("coordinate-epics",
+                        help="One pass of a cloud Initiative session over its Epic sessions: "
+                             "what to launch, nudge and remind")
+    p.add_argument("initiative", type=int)
+    p.add_argument("--repo-path", default=".", help="Repo whose origin holds Epic footprints")
+    p.set_defaults(func=lambda a: cmd_coordinate_epics(get_work_item_provider(), a.initiative,
+                                                       a.repo_path))
     p = sub.add_parser("status-board",
                         help="Page source for an Initiative's or Epic's status board, or --index")
     p.add_argument("number", type=int, nargs="?", default=None, help="The Initiative or Epic")
@@ -926,6 +963,11 @@ def main(argv: Optional[list] = None) -> int:
     p.set_defaults(func=lambda a: cmd_status_board(
         get_work_item_provider(), a.number, a.index,
         out_dir=a.out or board_dir("index" if a.index else str(a.number))))
+    p = sub.add_parser("agent-result",
+                        help="A finished agent's SDLC-RESULT and final text, from its transcript")
+    p.add_argument("path", help="The agent's transcript (`<session dir>/subagents/agent-<id>.jsonl`) "
+                                "or its task output file")
+    p.set_defaults(func=lambda a: cmd_agent_result(a.path))
     p = sub.add_parser("set-artifact",
                         help="Record a status board's artifact url in its issue's body marker")
     p.add_argument("number", type=int, help="The Initiative or Epic")
@@ -952,7 +994,8 @@ def main(argv: Optional[list] = None) -> int:
                                                         a.outcome, a.note, a.waits_on))
     args = parser.parse_args(argv)
     _FOCUS.clear()
-    _FOCUS.update(_focus_numbers(args))
+    if not getattr(args, "rtb", None):  # --rtb lists every open Epic, not --blocked-by's tree
+        _FOCUS.update(_focus_numbers(args))
     _CLOSED_WALK[0] = _CLOSED_WALK_BY_COMMAND.get(args.command, "all")
     _LISTING[0] = _LISTING_BY_COMMAND.get(args.command, lambda: [""])()
     refusal = comment_cap_refusal(args)

@@ -776,6 +776,12 @@ def origin_branch_exists(repo_path: str, branch: str, runner: Runner = _default_
         return False
 
 
+def on_origin_now(repo_path: str, branch: str, runner: Runner = _default_runner) -> bool:
+    """Whether origin itself holds `branch` (`ls-remote`), whatever the tracking refs say."""
+    return bool(_run_retry_transient(["git", "-C", repo_path, "ls-remote", "--heads", "origin",
+                                      f"refs/heads/{branch}"], runner).strip())
+
+
 def ensure_branch_on_origin(repo_path: str, branch: str, base: Optional[str] = None,
                             runner: Runner = _default_runner) -> str:
     """Make `origin/<branch>` exist before writing to it. Returns `"exists"`,
@@ -783,7 +789,9 @@ def ensure_branch_on_origin(repo_path: str, branch: str, base: Optional[str] = N
     (cut from `origin/<base>`)."""
     base = base or base_branch()
     _fetch_origin(repo_path, runner)
-    if origin_branch_exists(repo_path, branch, runner=runner):
+    # A plain fetch never prunes, so the tracking ref outlives a branch GitHub deleted.
+    if origin_branch_exists(repo_path, branch, runner=runner) \
+            and on_origin_now(repo_path, branch, runner):
         return "exists"
     try:
         runner(["git", "-C", repo_path, "rev-parse", "--verify", "--quiet",

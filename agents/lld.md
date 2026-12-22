@@ -7,7 +7,7 @@ model: opus
 
 You are the epic-level designer. The Epic's `architecture.md` is approved. You turn it into `lld.md`, from which `development` implements one Task at a time without making a design decision.
 
-First, read `${CLAUDE_PLUGIN_ROOT}/references/stage-playbooks.md`, `${CLAUDE_PLUGIN_ROOT}/references/doc-authoring.md` and `${CLAUDE_PLUGIN_ROOT}/references/design-doc-rules.md`, "Document altitude" (its intro and the `lld.md` subsection: length targets). Then read `<docRoot>/epic-<e>/architecture.md`. It is the design source of truth. Read these sections only when the case comes up (`grep -n '^##'`, then Read with offset/limit):
+First, read `${CLAUDE_PLUGIN_ROOT}/references/stage-playbooks.md`, `${CLAUDE_PLUGIN_ROOT}/references/doc-authoring.md` and `${CLAUDE_PLUGIN_ROOT}/references/design-doc-rules.md`, "Document altitude" (its intro and the `lld.md` subsection: length targets). Then read `<docRoot>/epic-<e>/architecture.md`. It is the design source of truth. Read these sections only when the case comes up (`python3 "$SDLC" ref <file>` lists the headings, `ref <file> "<heading>"` prints one):
 
 | Case | Read |
 |---|---|

@@ -23,7 +23,7 @@ class GhError(RuntimeError):
     pass
 
 
-_HTTP_5XX_RE = re.compile(r"HTTP 50[234]")
+_API_TRANSIENT_RE = re.compile(r"HTTP 50[234]|unexpected end of JSON input")
 _API_RETRY_DELAYS = (1, 3)
 
 
@@ -74,7 +74,9 @@ class WorkItemProvider(Protocol):
     def issue_node_id(self, number: int) -> str: ...
     def issue_fields(self, number: int) -> dict: ...
     def issue_epic_info(self, number: int) -> dict: ...
-    def issue_create(self, title: str, body: str, labels: list) -> int: ...
+    def issue_create(self, title: str, body: str, labels: list,
+                     milestone: Optional[int] = None) -> int: ...
+    def milestone_number(self, number: int) -> Optional[int]: ...
     def issue_comment(self, number: int, body: str) -> None: ...
     def issue_close(self, number: int, reason: str = "completed") -> None: ...
     def issue_reopen(self, number: int) -> None: ...
@@ -292,10 +294,19 @@ class GitHub:
         self._run(["gh", "api", "-X", "PATCH", f"repos/{self.repo}/pulls/{number}",
                    "-f", f"base={base}"])
 
-    def issue_create(self, title: str, body: str, labels: list) -> int:
+    def milestone_number(self, number: int) -> Optional[int]:
+        """The number of issue `number`'s milestone (what `issue_create` takes), else None."""
+        out = self._run(["gh", "api", f"repos/{self.repo}/issues/{number}", "--jq",
+                         ".milestone.number // empty"]).strip()
+        return int(out) if out else None
+
+    def issue_create(self, title: str, body: str, labels: list,
+                     milestone: Optional[int] = None) -> int:
         argv = ["gh", "api", f"repos/{self.repo}/issues", "-f", f"title={title}", "-f", f"body={body}"]
         for l in labels:
             argv += ["-f", f"labels[]={l}"]
+        if milestone:
+            argv += ["-F", f"milestone={milestone}"]
         out = self._run(argv)
         return json.loads(out)["number"]
 
@@ -705,14 +716,17 @@ class GitHubRest(GitHub):
     # --- REST plumbing ---------------------------------------------------------------
 
     def _api(self, path: str, *args: str, method: Optional[str] = None) -> str:
-        """`gh api`; a read retries a transient 502/503/504 (a write never: it may have landed)."""
+        """`gh api`; a transient failure (5xx, a cut-off body) is retried, except on a POST: it
+        may have landed, and a second one would duplicate it."""
         argv = ["gh", "api"] + (["-X", method] if method else []) + [path, *args]
-        read = (method or "GET") == "GET" and not any(a in self._MUTATING_FLAGS for a in args)
-        for delay in (*_API_RETRY_DELAYS, None):
+        verb = method or ("POST" if any(a in self._MUTATING_FLAGS for a in args) else "GET")
+        for attempt, delay in enumerate((*_API_RETRY_DELAYS, None)):
             try:
                 return self._run(argv)
             except GhError as e:
-                if not read or delay is None or not _HTTP_5XX_RE.search(str(e)):
+                if attempt and verb == "DELETE" and "HTTP 404" in str(e):
+                    return ""  # the failed try had deleted it
+                if verb == "POST" or delay is None or not _API_TRANSIENT_RE.search(str(e)):
                     raise
                 time.sleep(delay)
 

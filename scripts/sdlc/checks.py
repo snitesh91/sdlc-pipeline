@@ -6,6 +6,7 @@ import io
 import json
 import os
 import re
+import time
 from typing import Optional
 
 from .config import (
@@ -21,7 +22,8 @@ from .evidence import (
 )
 from .run_state import record_terminal_unit
 from .worktrees import _docker_cleanup_enabled, docker_sweep, release_worktree, unit_docker_prefix
-from .design_gates import DESIGN_STAGE_REVIEW
+from .design_gates import DESIGN_STAGE_REVIEW, cmd_sync_branch
+from .plugin_version import worktree_path_for_branch
 from .lld_tasks import realised_issues
 from .gates import phase_task_parent
 
@@ -751,8 +753,10 @@ def cmd_rerun_checks(gh: GitHub, pr_number: int, failed_only: bool = False) -> d
 
 def cmd_merge_pr(gh: GitHub, pr_number: int, issue: int, repo_path: str = ".",
                  run_id: Optional[str] = None, operator_confirmed: bool = False) -> dict:
-    """Squash-merge the PR after its evidence and checks pass. Refuses (exit 0) when
-    behind a base delta that needs re-attest; otherwise carries the attestation forward.
+    """Squash-merge the PR after its evidence and checks pass. Behind a base delta that needs
+    re-attest it syncs the branch itself (`_sync_for_merge`): a PR no check covers merges in
+    the same call, any other waits for the new head's checks (`synced`). A doc-only delta
+    carries the attestation forward.
     Idempotent: an already-MERGED PR only gets the post-merge bookkeeping (`recovered`).
     Sets the terminal Stage/Pipeline Status fields on the closed issue.
     `run_id` books the terminal-unit count under that run, not whatever id last wrote the
@@ -785,19 +789,21 @@ def cmd_merge_pr(gh: GitHub, pr_number: int, issue: int, repo_path: str = ".",
                 "reason": f"`{base}` is the release branch: merging into it is the operator's "
                           f"call -- ask, then re-run with --operator-confirmed"}
     behind = gh.branch_behind_by(issue_branch(issue), base=base)
+    # Before any sync: a unit without a clean review may still have a live agent on its branch.
+    missing = missing_pipeline_evidence(gh.issue_view(issue).get("comments", []))
     carried_forward = {}
     if behind:
         base_delta = gh.base_delta_files(issue_branch(issue), base=base)
-        if base_delta_needs_reattest(base_delta):
-            return {"pr": pr_number, "issue": issue, "merged": False, "behind_base": behind,
-                    "base": base,
-                    "reason": f"branch {issue_branch(issue)} is {behind} commit(s) behind {base} -- CI ran "
-                              f"on a stale base that changed suite-covered files; run sync-branch, "
-                              f"wait for fresh CI green, then re-run merge-pr"}
-        carried_forward = {"behind_base": behind, "base": base,
-                            "base_delta_files": len(base_delta),
-                            "carried_attestation_forward": True}
-    missing = missing_pipeline_evidence(gh.issue_view(issue).get("comments", []))
+        if not base_delta_needs_reattest(base_delta):
+            carried_forward = {"behind_base": behind, "base": base,
+                               "base_delta_files": len(base_delta),
+                               "carried_attestation_forward": True}
+        elif not missing:
+            stop = _sync_for_merge(gh, pr_number, issue, base, repo_path)
+            if stop:
+                return {"pr": pr_number, "issue": issue, "merged": False,
+                        "behind_base": behind, "base": base, **stop}
+            carried_forward = {"synced": True, "behind_base": behind, "base": base}
     if missing:
         return {"pr": pr_number, "issue": issue, "merged": False,
                 "missing_evidence": missing,
@@ -841,6 +847,46 @@ def cmd_merge_pr(gh: GitHub, pr_number: int, issue: int, repo_path: str = ".",
                            "unverified_hint": _UNVERIFIED_HINT}
     return _with_uncovered(_finalize_merged_pr(gh, pr_number, issue, repo_path, base, files,
                                                carried_forward, run_id=run_id), files, base)
+
+
+_PR_HEAD_POLLS = 5
+
+
+def _sync_for_merge(gh: GitHub, pr_number: int, issue: int, base: str,
+                    repo_path: str) -> Optional[dict]:
+    """Merge `base` into the reviewed PR's branch. None when merge-pr may go on at the new head:
+    no check ran on the old one and no required suite covers the PR, so a sync stales nothing.
+    Else why it stops: uncommitted work in the unit's worktree, a conflict, or the new head's
+    checks."""
+    branch, runner = issue_branch(issue), gh._run
+    tree = worktree_path_for_branch(branch, runner=runner, base_repo=repo_path)
+    if tree and runner(["git", "-C", tree, "status", "--porcelain",
+                        "--untracked-files=no"]).strip():
+        return {"synced": False, "worktree": tree,
+                "reason": f"{tree} has uncommitted changes: an agent may still be working on "
+                          f"`{branch}`. Resume it to commit or drop them, then re-run merge-pr"}
+    checks = effective_checks(gh, pr_number)
+    old_head = gh.pr_view(pr_number, "headRefOid").get("headRefOid")
+    synced = cmd_sync_branch(gh, repo_path, issue, runner=runner, base=base)
+    if not synced["synced"]:
+        return {**{k: v for k, v in synced.items() if k not in ("issue", "unit", "branch")},
+                "reason": synced.get("reason") or
+                f"`{branch}` conflicts with `origin/{base}` -- resume development with the "
+                f"conflicting files (references/parallelism.md, \"Git-conflict handling\")"}
+    for _ in range(_PR_HEAD_POLLS):  # GitHub moves the PR's head shortly after the push
+        view = gh.pr_view(pr_number, "comments,headRefOid")
+        if view.get("headRefOid") != old_head:
+            break
+        time.sleep(1)
+    awaiting = missing_required_workflows(gh.pr_files(pr_number), [], view.get("comments", []),
+                                          view.get("headRefOid"), base,
+                                          _pr_deferred_suites(gh, branch, base))
+    if not checks and not awaiting:
+        return None
+    return {"synced": True, "awaiting_checks": awaiting,
+            "reason": f"merged `{base}` into `{branch}` and pushed: the old checks ran on a "
+                      f"stale base. Wait for the new head's checks (`prepare-rework {issue}` "
+                      f"lists any suite to attest), then re-run merge-pr"}
 
 
 _UNVERIFIED_HINT = ("these suites' workflows are scoped to other bases and nothing ran them "

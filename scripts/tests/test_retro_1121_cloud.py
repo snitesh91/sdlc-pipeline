@@ -20,7 +20,7 @@ def cloud(monkeypatch):
 def test_a_cloud_session_hands_back_the_launch_instead_of_running_the_cli(cloud):
     gh, claude = _initiative(2), FakeClaude(LAUNCH_OUT)
     out = s.cmd_launch_cloud_epic(gh, 2, runner=FakeGit(), claude=claude)
-    assert out["launch_in_session"] is True and out["prompt"] == "/sdlc:run 2"
+    assert out["launch_in_session"] is True and out["prompt"] == s.session_prompt(2)
     assert out["launched"] is False and claude.calls == []
     assert CLOUD in gh.issues[2]["labels"] and gh.comments_on(2) == []
 
@@ -125,7 +125,7 @@ def test_self_registration_never_takes_a_local_unit_with_work_in_progress(cloud)
 def test_a_cloud_initiative_session_hands_over_at_the_cap(cloud):
     out = s.cmd_launch_cloud_epic(_initiative(2), 1, relaunch=True, runner=FakeGit(),
                                   claude=FakeClaude(LAUNCH_OUT))
-    assert out["launch_in_session"] is True and out["prompt"] == "/sdlc:run 1"
+    assert out["launch_in_session"] is True and out["prompt"] == s.session_prompt(1)
 
 
 def test_a_laptop_never_launches_an_initiative():

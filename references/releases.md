@@ -30,7 +30,8 @@ Run `release-step <n> --repo-path <p>` and act on `action`; repeat until `ask-op
 
 - `merge-release` refuses without `--operator-confirmed`. It merges with a merge commit pinned
   to the checked SHA; a moved head is refused (`release-step` again).
-- Then it merges `release-<n>` back into the integration base and closes the Epic.
+- Then it merges the release branch back into the integration base, checks that origin holds
+  the result (`back_merged`) and closes the Epic. On `back_merged: false` the Epic stays open.
   A back-merge `conflict` → `references/parallelism.md`, "Git-conflict handling", then re-run.
 - `action: ask-deploy`: ask the operator whether to deploy. Never dispatch a deploy.
 - Stage or device checks the operator runs after the deploy are release items

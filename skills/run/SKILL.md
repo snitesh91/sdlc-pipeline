@@ -1,7 +1,7 @@
 ---
 name: run
 description: Use when the operator invokes /sdlc:run <epic> to drive a GitHub-Issues Initiative or Epic and its child issues through the auto-SDLC stages to merge, or asks to resume, unblock, retro, or continuously run that pipeline. Requires an sdlc-pipeline.config.json in the target repo.
-allowed-tools: mcp__claude-code-remote__send_message, mcp__claude-code-remote__get_session, mcp__claude-code-remote__list_sessions, mcp__claude-code-remote__list_events
+allowed-tools: mcp__claude-code-remote__send_message, mcp__claude-code-remote__get_session, mcp__claude-code-remote__list_sessions, mcp__claude-code-remote__list_events, Artifact, mcp__claude-artifacts__publish_files, mcp__claude-artifacts__get_artifact
 ---
 
 # Auto SDLC over GitHub Issues
@@ -19,6 +19,7 @@ step. "Parallel" means more than one child's handoff loop is live; nothing decid
 ## Reference files — read on demand, not upfront
 
 All under `${CLAUDE_PLUGIN_ROOT}/references/`.
+In Bash, read one with `python3 "$SDLC" ref <file> ["<heading>"]` (no heading: lists them), never `sed`/`grep`/`cat`.
 
 | File | Read it when |
 |---|---|
@@ -228,8 +229,8 @@ Make **one run id per invocation** (e.g. `date +%s`-`$$`) and pass it to every `
 `list-parallel-ready` and `start-stage`. At start, run `python3 "$SDLC" prune-stale --repo-path <p>`.
 With `pipeline.artifacts.enabled`, publish the status board and the index at the points in
 `references/cloud-mode.md`, "Status board". **A `board_due` in any `next-action` result:
-run its `commands` before anything else**, passing your run id to `set-artifact`. Load the
-artifact tools with `ToolSearch` before calling them missing.
+run its `commands` before anything else**, passing your run id to `set-artifact`. Never ask
+the operator before a board publish.
 
 ```bash
 python3 "$SDLC" next-action <epic> --run-id "$RUN_ID" --sync-epic
@@ -246,7 +247,7 @@ python3 "$SDLC" next-action <epic> --run-id "$RUN_ID" --sync-epic
 | `cut-phase-tasks` | `cut-phase-tasks <epic> --repo-path <p>`, then Step 1 |
 | `run-epic` | Run that Epic's Step 1–3 loop inline, same run-id, then Step 1 on the Initiative |
 | `release-step` | Release Epic: `release-step <epic>` and follow it (`references/releases.md`); never `close-epic` |
-| `launch-cloud-epics` | `launch-cloud-epic <epic>` for each in `epics` (on `launch_in_session`: `references/cloud-mode.md`, "Cloud-first runs"), then Step 1 |
+| `launch-cloud-epics` | `launch-cloud-epic <epic>` for each in `epics` (on `launch_in_session`: `references/cloud-mode.md`, "Cloud-first runs"), then Step 1. In a cloud session, then coordinate them ("The coordinator" there); never drive an Epic yourself |
 | `stop-at-cap` | Finish in-flight units, then stop ("Stop at the run cap") |
 | `none` + `refused: true` | Another run holds this Epic. Start nothing, run no end check; relay `reason` and ask the operator (`--take-over` only on their word) |
 | `none` | Route `unstaged` children, run the end checks, then Step 4 |
@@ -385,7 +386,7 @@ doc is the whole deliverable, `open-gate` it even if waived, then `pass-gate <n>
 is the only stop: never stop at a phase boundary (after `finish-lld`, before `close-epic`) unless
 the operator asks. On `stop-at-cap` (or `stop_at_cap: true`), finish in-flight work and stop; do not call
 `next-action`/`list-parallel-ready` again. The next `/sdlc:run` resumes there (`--take-over` inside the lock window). A cloud session
-then hands over to a fresh one: `end-cloud-session <n> --outcome context-reset`, then
+then hands over to a fresh one: `end-cloud-session <n> --outcome context-reset` (on `notify`, message the coordinator and end), else
 `launch-cloud-epic <n> --relaunch`, then end (`references/cloud-mode.md`, "Handing over at the cap"). `resume`,
 `pass-gate`, `address-gate-feedback` and `in_flight` units are never capped;
 `close-issue --not-planned` never counts. The cap never changes Task carving or `blockedBy` order.

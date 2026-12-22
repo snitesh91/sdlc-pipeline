@@ -45,4 +45,4 @@ Each background notification costs about 300 tokens of fixed harness text.
 
 ## After a container restart
 
-A restart can drop a background agent's completion notification, and the agent can then not be messaged. Before you brief a replacement, read the agent's final text from its transcript (`<session dir>/subagents/agent-<id>.jsonl`, the last assistant message; `tail` it, never read it whole). Act on its `SDLC-RESULT` if it has one. Otherwise brief a replacement per `rework.md`, "Replacing an agent that cannot be resumed".
+A restart can drop a background agent's completion notification, and the agent can then not be messaged. Before you relaunch anything, run `agent-result <transcript>` for each such agent (`<session dir>/subagents/agent-<id>.jsonl`, or the task's output file); never read a transcript whole. Act on its `result` if it has one. Otherwise brief a replacement per `rework.md`, "Replacing an agent that cannot be resumed".

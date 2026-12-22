@@ -667,7 +667,7 @@ def cmd_next_action(gh: GitHub, args) -> dict:
         except GhError:
             forget_initiative_hint(result["issue"])
     return {**result, **liveness, **version,
-            **board_due(by_number.get(args.epic), run_id),
+            **board_due(by_number.get(args.epic), run_id, issues),
             **({"placement_scope": scope} if scope else {}),
             "cap_enforced": bool(run_id) and MAX_TASKS_PER_RUN > 0,
             **({"epic_sync": epic_sync} if epic_sync is not None else {}),

@@ -229,6 +229,11 @@ def main() -> int:
                       effort=consult.get("effort"))
             return 0
         role = child
+        if child == "pr-review" and not str(header.get("issue") or "").isdigit():
+            # edit_guard binds the reviewer's mutation probe to this unit's review worktree.
+            deny("start the sdlc:pr-review prompt with `ROLE: pr-review ISSUE: <n> EPIC: <epic>` "
+                 "on its first line: without it the reviewer's mutation probe is refused.")
+            return 0
         if child == DESIGN_REVIEW:
             role = design_review_role(header.get("role"), policy["models"])
             if role is None:

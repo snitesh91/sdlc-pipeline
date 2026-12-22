@@ -19,6 +19,8 @@
 ## Auto-mode classifier denies a composite
 
 - The classifier can deny a heavy composite (e.g. `finish-lld`) even under a `Bash(python3 "$SDLC" *)` allow rule. Ask the operator to switch the session out of auto mode (or restart with `sdlc-run <n> --permission-mode default`), then re-run the command. Composites are idempotent.
+- Auto mode's classifier judges a raw `git push origin issue-<n>` as risky even under `allow: ["Bash"]`. Push a Task branch through its control-plane command (`open-dev-pr`, `sync-branch`), never by hand. The operator may add an auto-mode allow rule for `git push origin issue-*`.
+- A PreToolUse hook that rewrites a command (e.g. rtk's `rtk git push ...`) can make the classifier answer "Classifier unavailable". It is not a denial and not an outage: reissue the same call once.
 - A denied `git push` or `open-dev-pr` never parks a finished unit. Run the denied step from the main thread (or ask the operator to approve it), then resume the agent for its remaining exit actions. The operator can add the allow rules below.
 - When the main thread is denied too: `mark-needs-human <n> --reason "..." --classifier-denied <step> --run-id "$RUN_ID"`. The worktree is kept. The next run's `next-action` returns it as `resume` (`reason_code: classifier_denied`, `denied_step`): retry `denied_step` first. The run that parked it never resumes it.
 - A classifier **outage** (every state-changing call errors while reads work) is not a denial and not a stage failure. Resume the agent to retry its exit action once the classifier answers. Never re-run the stage. You may record a review's reported verdict yourself (SKILL.md, "After the subagent returns").
@@ -58,7 +60,7 @@ Revert the probe with `git restore <file>`. The Bash guard denies a review role 
 
 - `stage:X` / `status:X` mean "Stage field = X" / "Pipeline Status field = X", never labels. `epic:architected` is a runtime label (`pipeline.labels.architected`).
 - Unit kind (Initiative / Epic / Task) comes **only** from `pipeline.classification` (default labels `type:initiative` / `type:epic` / `type:task`). A parentless `Feature` is not an Epic.
-- Create every issue with `create-issue --parent <n> --title .. --body .. --type <T> [--priority <P>] [--effort <E>]`. It sets every field below and the classification label (Priority/Effort from the flag, else `pipeline.issueDefaults`). A refusal lists the valid values.
+- Create every issue with `create-issue --parent <n>|--rtb <milestone> --title .. --body .. --type <T> [--priority <P>] [--effort <E>]`. It sets every field below and the classification label (Priority/Effort from the flag, else `pipeline.issueDefaults`). A refusal lists the valid values.
 - On a post-create failure (`ok: false`), run the `repair-issue` command its `reason` gives. Never re-run `create-issue`.
 - Under a non-standing Epic, follow `create-issue` with `set-stage` (`finish-lld` stages the Tasks it creates; a closing-run `Bug` goes through `file-closing-delta`).
 - `audit-issues` lists open issues missing a field with each `repair` command, children first. Never let the container's repair hold up the children.
@@ -121,7 +123,7 @@ This is a standing exception to any draft-PR rule in the operator's global `CLAU
 - Only the orchestrator runs `merge-pr`. It does every post-merge write.
 - **A development PR authors no open Epic's design doc and touches no other Task's footprint.** `open-dev-pr` and `verify-exit` (`dev_pr_scope`) refuse it. A closed Epic's doc correction passes. An open Epic's design-doc path never passes as a deviation. A foreign-footprint path listed under `## Footprint deviations` passes as `acknowledged_deviations` for `pr-review` to judge. A design that must change needs an Architecture revision.
 - Never delete the per-issue docs folder after merge.
-- `merge-pr` is the only merge gate (no branch protection). It refuses on a non-passing check, a required suite with neither a passing check nor a fresh attestation, missing pipeline evidence (`missing_evidence`), or a stale base (`behind_base`: `references/parallelism.md`, "Git-conflict handling"). It pins the squash to the head SHA it read (`--match-head-commit`).
+- `merge-pr` is the only merge gate (no branch protection). It refuses on a non-passing check, a required suite with neither a passing check nor a fresh attestation, missing pipeline evidence (`missing_evidence`), or a stale base it cannot sync and clear itself (`behind_base`: `references/parallelism.md`, "Git-conflict handling"). It pins the squash to the head SHA it read (`--match-head-commit`).
 - Pass `--run-id` to `merge-pr` so the terminal count books under this run.
 - **Integration base and release branch.** "`main`" in these references means
   `pipeline.integrationBase` (default `main`). When `pipeline.releaseBranch` differs from it:

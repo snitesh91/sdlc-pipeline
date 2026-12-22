@@ -15,7 +15,7 @@ from .github import (
 )
 from .units import (
     PLACEMENTS, _issue_info_lookup, cloud_label, current_stage, doc_root_for, epic_base_in,
-    has_label, is_epic, is_epic_legacy, is_initiative, local_task_numbers, pipeline_status,
+    has_label, is_epic, is_epic_legacy, is_epic_standing, is_initiative, local_task_numbers, pipeline_status,
     resolve_initiative_profile, session_placement, task_local_reason, unit_placement,
 )
 from .evidence import epic_branch, find_gate_pr, remote_session
@@ -67,6 +67,15 @@ _BARE_SESSION_RE = re.compile(r"\b(session_[A-Za-z0-9_-]{6,})")
 
 
 NUDGES_BEFORE_ESCALATION = 2
+# A coordinator's nudge gets this long to wake the session before the operator is reminded.
+NUDGE_GRACE_MINUTES = 20
+
+
+def session_prompt(number: int) -> str:
+    """The first message of a session another session starts: `create_session` rejects a prompt
+    that opens with `/`."""
+    return (f"Run the sdlc:run skill with argument {number}: drive unit #{number} of this "
+            f"repository. Its state is on GitHub; earlier sessions left their notes there.")
 
 
 def initiative_epics_placement(initiative: Optional[dict] = None) -> str:
@@ -195,8 +204,8 @@ def cloud_sessions(comments: list) -> list:
     """Cloud sessions recorded on an Epic, oldest first: `{id, url, launched, ended, nudges}`
     plus, from the launch marker, `heartbeat` / `state` (the session's own liveness stamp) and
     the `overlap` / `manual` flags.
-    `ended`: `{outcome, at, waits}` or None (`waits`: the issues it parked on); `nudges`: their
-    timestamps. An end or nudge marker belongs to the latest session with its id, else the
+    `ended`: `{outcome, at, waits}` or None (`waits`: the issues it parked on); `nudges` and
+    `reminders` (the operator's, `kind=remind`): their timestamps. An end or nudge marker belongs to the latest session with its id, else the
     latest session."""
     sessions: list = []
 
@@ -212,13 +221,13 @@ def cloud_sessions(comments: list) -> list:
                              "launched": a.get("launched") or c.get("createdAt"),
                              "heartbeat": a.get("heartbeat"), "state": a.get("state"),
                              "overlap": a.get("overlap") == "1", "manual": a.get("manual") == "1",
-                             "ended": None, "nudges": []})
+                             "ended": None, "nudges": [], "reminders": []})
         for m in _CLOUD_SESSION_END_MARKER.finditer(body):
             a = dict(_MARKER_ATTR.findall(m.group(1)))
             target = owner(a)
             if target is None:
                 target = {"id": a.get("id"), "url": None, "launched": None, "ended": None,
-                          "nudges": []}
+                          "nudges": [], "reminders": []}
                 sessions.append(target)
             waits = [int(x) for x in (a.get("waits") or "").split(",") if x.strip().isdigit()]
             target["ended"] = {"outcome": a.get("outcome"),
@@ -227,7 +236,8 @@ def cloud_sessions(comments: list) -> list:
             a = dict(_MARKER_ATTR.findall(m.group(1)))
             target = owner(a)
             if target is not None:
-                target["nudges"].append(a.get("at") or c.get("createdAt"))
+                target["reminders" if a.get("kind") == "remind" else "nudges"].append(
+                    a.get("at") or c.get("createdAt"))
     return sessions
 
 
@@ -499,7 +509,10 @@ def cloud_epic_survey(gh, all_issues: list, candidates: list, repo_path: str = "
             others = [(m, fp) for m in [*running, *launchable]
                       for fp in [footprint_of(m)] if fp is not None]
             if others:
-                hit = footprint_collision(footprint_of(n), others)
+                mine = footprint_of(n)
+                # A standing Epic (RTB, Bugs) has no lld.md, so nothing to verify: never hold it.
+                hit = (None if mine is None and is_epic_standing(epic)
+                       else footprint_collision(mine, others))
                 if hit:
                     reason = hit
         sync = None
@@ -577,7 +590,7 @@ def cmd_launch_cloud_epic(gh: GitHub, epic: int, repo_path: str = ".", relaunch:
     if issue is not None and is_initiative(issue) and remote_session():
         # A cloud Initiative session at the run cap hands over the same way an Epic's does.
         return {"epic": epic, "launched": False, "launch_in_session": True,
-                "prompt": f"/sdlc:run {epic}",
+                "prompt": session_prompt(epic),
                 "then": f"record-cloud-session {epic} --session <new session id or url>"}
     if issue is None or not is_epic(issue):
         raise GhError(f"#{epic} is not an Epic -- launch-cloud-epic takes an Epic number")
@@ -599,14 +612,14 @@ def cmd_launch_cloud_epic(gh: GitHub, epic: int, repo_path: str = ".", relaunch:
     placed = cmd_place(gh, epic, "cloud", repo_path=repo_path, runner=runner)
     if placed.get("refused"):
         return {**result, "refused": True, "reason": placed["reason"], "place": placed}
-    prompt = f"/sdlc:run {epic}"
     if remote_session():
         # The container's `claude` CLI is not logged in: the session itself starts the successor.
-        return {**result, "launch_in_session": True, "prompt": prompt, "place": placed,
+        return {**result, "launch_in_session": True, "prompt": session_prompt(epic),
+                "place": placed,
                 "then": f"record-cloud-session {epic} --session <new session id or url>",
                 "reason": "start a cloud session on this repo with `prompt` using the session's "
                           "own session-creation tool, then record it"}
-    argv = ["claude", "--cloud", prompt]
+    argv = ["claude", "--cloud", f"/sdlc:run {epic}"]
     try:
         output = claude(argv)
     except ClaudeTimeout as e:
@@ -754,7 +767,8 @@ def cmd_nudge_cloud_epic(gh, epic: int, force: bool = False,
     if remote_session():
         # The container's `claude` CLI is not logged in: it cannot reach another session.
         return {**result, "refused": True,
-                "reason": f"nudge-cloud-epic runs on the laptop only -- tell the operator "
+                "reason": f"nudge-cloud-epic runs on the laptop only -- a cloud Initiative "
+                          f"session uses `coordinate-epics`; else tell the operator "
                           f"(session {session.get('url')})"}
     sid = session.get("id")
     if status["nudges_since_activity"] >= NUDGES_BEFORE_ESCALATION or not sid or sid == "unknown":
@@ -784,20 +798,25 @@ def cmd_end_cloud_session(gh: WorkItemProvider, epic: int, outcome: str,
     records what the session waits on (`waits=`), so a later run relaunches it once that clears
     (`session_waits`): `waiting-epic` needs `waits_on` (the Epics it waits for); `waiting-human`
     takes `waits_on` or defaults to the Epic's open units parked on the operator (needs-human,
-    an open gate)."""
+    an open gate). `notify` names the live coordinator session to message (`coordinator_of`)."""
     if outcome not in CLOUD_SESSION_OUTCOMES:
         raise GhError(f"--outcome must be one of {', '.join(CLOUD_SESSION_OUTCOMES)}")
     _require_session_unit(gh, epic)
     waits = sorted({int(w) for w in (waits_on or [])})
     if outcome == "waiting-epic":
         if not waits:
-            raise GhError("--outcome waiting-epic needs --waits-on <epic> (the Epic it waits for)")
+            raise GhError("--outcome waiting-epic needs --waits-on <epic or initiative> (what it waits for)")
         for w in waits:
-            if not is_epic(gh.issue_epic_info(w)):
-                raise GhError(f"--waits-on #{w} is not an Epic")
+            info = gh.issue_epic_info(w)
+            if not (is_epic(info) or is_initiative(info)):
+                raise GhError(f"--waits-on #{w} is not an Epic or Initiative")
     session = latest_cloud_session(gh.issue_view(epic).get("comments", []))
+    notify = coordinator_of(gh, epic)
+    told = {"notify": {"session": notify, "message":
+                       f"Epic #{epic}: its session ended ({outcome}). Run `coordinate-epics` "
+                       f"on your Initiative."}} if notify else {}
     if session and session["ended"]:
-        return {"epic": epic, "already_ended": True, "session": session}
+        return {"epic": epic, "already_ended": True, "session": session, **told}
     if outcome == "waiting-local" and not waits:
         waits = local_task_numbers(epic, gh.issue_list())
     if outcome == "waiting-human" and not waits:
@@ -814,7 +833,66 @@ def cmd_end_cloud_session(gh: WorkItemProvider, epic: int, outcome: str,
         f"<!-- sdlc:cloud-session-end id={sid} outcome={outcome} ended={_iso(_utc_now())}"
         f"{' waits=' + ','.join(map(str, waits)) if waits else ''} -->")
     return {"epic": epic, "ended": True, "id": sid, "outcome": outcome,
-            **({"waits": waits} if waits else {})}
+            **({"waits": waits} if waits else {}), **told}
+
+
+def coordinator_of(gh, epic: int) -> Optional[str]:
+    """The live cloud session id of `epic`'s Initiative, None when it has none: that session
+    starts and restarts the Initiative's Epic sessions (`coordinate-epics`)."""
+    parent = (gh.issue_epic_info(epic).get("parent") or {}).get("number")
+    if not parent or not is_initiative(gh.issue_epic_info(parent)):
+        return None
+    session = latest_cloud_session(gh.issue_view(parent).get("comments", []))
+    sid = (session or {}).get("id")
+    return sid if sid and sid != "unknown" and not session["ended"] else None
+
+
+def cmd_coordinate_epics(gh, initiative: int, repo_path: str = ".",
+                         runner: Runner = _default_runner,
+                         now: Optional[datetime] = None) -> dict:
+    """One pass of a cloud Initiative session over its Epic sessions: `launch` (Epics to start
+    or restart), `nudge` (`{epic, session, message}` to send: idle `stallMinutes`, once per
+    quiet spell), `remind` (`{epic, url, idle_minutes, inactive_since}` to show the operator
+    once: a nudge that changed nothing after `NUDGE_GRACE_MINUTES`, or a session waiting on the
+    operator, which a message cannot help), `all_closed`. Records each nudge and reminder on
+    its Epic, and this session's own heartbeat."""
+    now = now or _utc_now()
+    status = cmd_cloud_status(gh, initiative, repo_path=repo_path, runner=runner, now=now)
+    if status["kind"] != "initiative":
+        raise GhError(f"#{initiative} is not an Initiative")
+    if "launchable" not in status:
+        raise GhError(f"Initiative #{initiative} runs its Epics itself "
+                      f"(pipeline.placement.initiativeEpics is not \"cloud\")")
+    cmd_cloud_heartbeat(gh, initiative, "waiting", now=now)
+    nudge, remind = [], []
+    for row in status["epics"]:
+        session, idle = row["session"] or {}, row["idle_minutes"]
+        if (not row["live"] or row["state"] != "OPEN" or idle is None
+                or idle < status["stall_minutes"]):
+            continue
+        last = _parse_ts(row["last_activity"])
+        since = lambda key: [t for t in map(_parse_ts, session.get(key, [])) if t and t > last]
+        nudges, sid = since("nudges"), session.get("id")
+        if since("reminders"):
+            continue
+        reachable = sid and sid != "unknown" and session.get("state") != "asking"
+        if reachable and not nudges:
+            nudge.append({"epic": row["epic"], "session": sid, "message":
+                          f"No activity on Epic #{row['epic']} for {idle:.0f} minutes. Continue "
+                          f"the sdlc:run loop on it, or end the session if nothing can move."})
+            kind, said = "", "👉 The Initiative's session nudged this Epic's session"
+        elif reachable and (now - max(nudges)).total_seconds() < NUDGE_GRACE_MINUTES * 60:
+            continue
+        else:
+            remind.append({"epic": row["epic"], "title": row["title"], "url": session.get("url"),
+                           "idle_minutes": idle, "inactive_since": row["last_activity"]})
+            kind, said = " kind=remind", "🔔 The Initiative's session reminded the operator"
+        gh.issue_comment(row["epic"], f"{said}: no activity for {idle:.0f} min.\n\n"
+                         f"<!-- sdlc:cloud-session-nudge id={sid or 'unknown'} "
+                         f"n={len(nudges) + 1} at={_iso(now)}{kind} -->")
+    return {"initiative": initiative, "launch": status["launchable"], "nudge": nudge,
+            "remind": remind, "running": status["running"], "waiting": status["waiting"],
+            "all_closed": status["all_closed"]}
 
 
 def own_session_id() -> str:

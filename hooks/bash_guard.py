@@ -12,8 +12,8 @@ import re
 import shlex
 import sys
 
-from _common import (REVIEW_CHILD, REVIEW_ROLES, emit, heartbeat, load_json, read_input,
-                     repo_config, review_child_role, run, run_states, sdlc_role)
+from _common import (REVIEW_CHILD, REVIEW_ROLES, cloud_session, emit, heartbeat, load_json,
+                     plugin_root, read_input, repo_config, review_child_role, run, run_states, sdlc_role)
 
 SDLC = 'python3 "$SDLC"'
 # Wrapper -> its options that consume the next word; `timeout` also takes a duration.
@@ -44,7 +44,7 @@ GH_API_OPTS_WITH_VALUE = {"-X", "--method", "-H", "--header", "-f", "--raw-field
                           "--hostname", "--cache", "-p", "--preview"}
 
 # Control-plane commands a stage agent may run; everything else is the orchestrator's.
-READ_ONLY_COMMANDS = {"show-config", "doc-root", "lld-section", "pairing-counts", "pr-checks",
+READ_ONLY_COMMANDS = {"ref", "show-config", "doc-root", "lld-section", "pairing-counts", "pr-checks",
                       "check-level", "cite",
                       "verify-citations", "audit-issues", "check-gate",
                       "check-initiative-closeable", "initiative-profile"}
@@ -87,11 +87,11 @@ RUN_LIVE_HOURS = 8
 
 REASONS = {
     "graphql": f"Hand-run GraphQL is blocked: the control plane owns GitHub reads and writes. Use {SDLC} <command> (next-action, check-gate, pr-checks, resolve-thread, audit-issues, ...).",
-    "api-mutation": f"Hand-run GitHub REST mutations are blocked. Use the {SDLC} command that owns the change (set-stage, create-issue, mark-blocked, open-gate, ...).",
-    "issue create": f"Use {SDLC} create-issue --parent <n> --title ... --body ... --type T [--priority P] [--effort E] (orchestrator only; stage agents report it in their handoff).",
+    "api-mutation": f"Hand-run GitHub REST mutations are blocked. Use the {SDLC} command that owns the change (set-stage, create-issue, comment, edit-issue, reopen-issue, mark-blocked, open-gate, ...).",
+    "issue create": f"Use {SDLC} create-issue --parent <n>|--rtb <milestone> --title ... --body ... --type T [--priority P] [--effort E] (orchestrator only; stage agents report it in their handoff).",
     "issue edit": f"Issue fields are control-plane-owned: use {SDLC} edit-issue <n> [--title T] [--body-file F] [--add-label L] [--remove-label L], {SDLC} set-stage / add-blocked-by / mark-blocked, or {SDLC} place <n> --where cloud|local for the placement label. Stage agents report the change in their handoff instead.",
     "issue close": f"Use {SDLC} close-issue <n> [--repo-path <p>] (orchestrator only).",
-    "issue reopen": "Reopening an issue is the operator's call; report it (stage agents: outcome needs-human).",
+    "issue reopen": f"Use {SDLC} reopen-issue <n> --reason ... once the operator says so (stage agents: outcome needs-human).",
     "pr create": f"Use {SDLC} open-dev-pr (development), {SDLC} open-design-pr, {SDLC} open-gate or {SDLC} open-initiative-pr (orchestrator). An operator-directed PR outside the pipeline (main thread only) names its non-pipeline branch explicitly: gh pr create --head <branch> ...",
     "pr merge": f"Use {SDLC} merge-pr <pr> --issue <n>; it is the only code merge gate ({SDLC} merge-design-pr for a phase-Task's design PR; {SDLC} close-epic <n> for an epic branch; {SDLC} merge-initiative-pr <i> for an initiative branch; {SDLC} merge-gate <pr> --issue <n> --stage <s> --operator-confirmed for a gate PR, only when the operator explicitly said to merge it). An operator PR outside the pipeline (main thread only) is merged by its non-pipeline branch: gh pr merge <branch> ...",
     "pr ready": f"Use {SDLC} merge-pr <pr> --issue <n>; it marks the PR ready itself.",
@@ -124,6 +124,12 @@ REASONS = {
                         "reset, checkout or switch): read through origin/ refs or your "
                         "review-worktree-add tree, revert a probe with `git restore <file>`, and "
                         "describe the fix in your review; the owning stage applies it.",
+    "review-node-modules": "Never link another worktree's node_modules into a review worktree: an "
+                           "install in one tree empties the other's. Run the repo's own install "
+                           "in your review worktree.",
+    "plugin-doc-read": f"A shell read of the plugin's docs can stop a cloud session on a "
+                       f"permission prompt. Use {SDLC} ref <file> [\"<heading>\"] (no heading: "
+                       f"lists them), or the Read or Grep tool.",
     "mark-issue-closed": f"mark-issue-closed is CI's (`issues: closed`): close a unit with "
                          f"{SDLC} close-issue <n> [--repo-path <p>].",
     "claude-session": "Starting or messaging Claude sessions (`claude`, `claude --cloud`) is the "
@@ -406,7 +412,23 @@ def check_role(words: list, role: str):
         sub, rest = _git_sub(words[1:])
         if sub in ("commit", "push", "merge", "reset", "checkout", "switch"):
             return "review-git-write"
+    if role in REVIEW_ROLES | {REVIEW_CHILD} and words[0] == "ln" \
+            and any("node_modules" in w for w in words[1:]):
+        return "review-node-modules"
     return None
+
+
+DOC_READERS = {"sed", "awk", "grep", "rg", "cat", "head", "tail", "less"}
+
+
+def plugin_doc_read(command: str) -> bool:
+    """Whether a segment reads the plugin's own docs with a shell tool."""
+    root = plugin_root().rstrip("/") + "/"
+    roots = (root, "$CLAUDE_PLUGIN_ROOT/", "${CLAUDE_PLUGIN_ROOT}/")
+    return any(words and words[0] in DOC_READERS
+               and any(w.startswith(roots) and ("/references" in w or w.endswith(".md"))
+                       for w in words[1:])
+               for words in map(leading_words, segments(command)))
 
 
 DEFAULT_BRANCH_PREFIXES = ("issue-", "epic-", "initiative-")
@@ -526,6 +548,8 @@ def main() -> int:
         return 0
     try:
         key = verdict(command, role, branch_prefixes(config), guarded_release(config))
+        if not key and cloud_session() and plugin_doc_read(command):
+            key = "plugin-doc-read"
     except ValueError:  # unbalanced quotes etc. -- let the shell report it
         return 0
     if key:

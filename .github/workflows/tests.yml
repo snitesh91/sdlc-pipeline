@@ -26,3 +26,20 @@ jobs:
         run: python3 -m pytest -q
       - name: Hook suite
         run: python3 -m pytest -q hooks/tests
+
+  # A merge to main that bumps the version is the release: tag it here, so no laptop is needed.
+  tag:
+    needs: pytest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag the version in plugin.json, once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(jq -er .version .claude-plugin/plugin.json)"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then echo "$tag exists"; exit 0; fi
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" --jq .ref

@@ -373,7 +373,8 @@ def cmd_create_lld_tasks(gh: GitHub, epic: int, repo_path: str = ".",
         if (child.get("parent") or {}).get("number") != epic:
             continue
         m = _TASK_KEY_MARKER.search(child.get("body") or "")
-        if m:
+        # A closed child the doc does not number only quotes the key (a correction Task, a bug).
+        if m and (child["state"] == "OPEN" or child["number"] in result["already_numbered"]):
             key_to_number.setdefault(m.group(1), child["number"])
     if not pending:
         _wire_numbered_task_edges(gh, doc, numbered, key_to_number, all_issues, result)
