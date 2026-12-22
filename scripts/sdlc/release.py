@@ -147,8 +147,10 @@ def cmd_release_step(gh: GitHub, epic: int, repo_path: str = ".",
                           f"`{LABELS['releaseShipNow']}` to ship what is there"}
     result["branch_on_origin"] = ensure_branch_on_origin(
         repo_path, branch, base=integration_base_branch(), runner=runner)
+    # Before-merge Tasks are children too; they hold the PR (`wait-before-merge`), not the checks.
     open_children = sorted(i["number"] for i in all_issues if i["state"] == "OPEN"
-                           and (i.get("parent") or {}).get("number") == epic)
+                           and (i.get("parent") or {}).get("number") == epic
+                           and not has_label(i, LABELS["beforeMerge"]))
     if open_children:
         return {**result, "action": "fix", "open_children": open_children,
                 "reason": f"fix Task(s) open into `{branch}`: "
@@ -198,7 +200,9 @@ def cmd_merge_release(gh: GitHub, epic: int, operator_confirmed: bool = False,
     """Merge `release-<n>` into the release branch (merge commit, pinned to the checked SHA),
     back-merge it into the integration base, close the Epic. Never deploys."""
     from .design_gates import MergeConflict, git_reconcile_branch
-    from .worktrees import BranchWorkspace, _with_workspace, branch_lock
+    from .worktrees import (
+        BranchWorkspace, _is_ancestor, _run_retry_transient, _with_workspace, branch_lock,
+    )
     if not operator_confirmed:
         return {"epic": epic, "merged": False,
                 "reason": "a merge into the release branch needs the operator: re-run with "
@@ -219,14 +223,27 @@ def cmd_merge_release(gh: GitHub, epic: int, operator_confirmed: bool = False,
                                   f"past the checked SHA -- run `release-step {epic}` again"}
         result.update(pr=step["pr"], sha=step["sha"])
     if base != release_target_branch():
+        target = release_target_branch()
+
+        def fetch(*branches: str) -> None:
+            # Explicit refspecs: they refresh the refs whatever the clone's fetch config.
+            _run_retry_transient(["git", "-C", repo_path, "fetch", "origin",
+                                  *(f"+refs/heads/{b}:refs/remotes/origin/{b}"
+                                    for b in branches)], runner)
         try:
+            fetch(target)
             with branch_lock(base), BranchWorkspace(base, repo_path, runner) as ws:
                 # From the release branch, not release-<n>: hotfixes flow back too, and
                 # release-<n> may already be deleted on merge.
                 git_reconcile_branch(ws.path, base, base=release_target_branch(), runner=runner)
             _with_workspace(result, ws)
+            fetch(target, base)
+            if not _is_ancestor(repo_path, f"origin/{target}", f"origin/{base}", runner):
+                raise GhError(f"origin/{base} still lacks origin/{target}")
+            result["back_merged"] = True
         except MergeConflict as exc:
-            return {**result, "merged": True, "conflict": True, "conflicting_files": exc.files,
+            return {**result, "merged": True, "back_merged": False, "conflict": True,
+                    "conflicting_files": exc.files,
                     "reason": f"back-merge of `{release_target_branch()}` into `{base}` "
                               f"conflicts; resolve it (references/parallelism.md), then re-run "
                               f"merge-release"}

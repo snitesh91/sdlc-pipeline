@@ -115,8 +115,11 @@ containers, cloud resources).
   resume the child's `development` agent with the files. Then re-run `sync-branch`. This
   counts toward the `sync-branch-conflict` ↔ `development` valve.
 - `base_missing: true` → nothing to reconcile.
-- `merge-pr` `behind_base`, or `transition` `held` → `prepare-rework <n>`, satisfy
-  `suites.needed`, re-run `merge-pr`. `carried_attestation_forward: true` means it merged.
+- `merge-pr` syncs a behind branch itself; never hand-write a sync loop. With no check to
+  wait for it merges in the same call. `synced: true` + `merged: false` → wait for the new
+  head's checks (`awaiting_checks`), satisfy `prepare-rework <n>`'s `suites.needed`, re-run it.
+  `worktree` → uncommitted work there: resume its agent. `conflict: true` → as above.
+- `transition` `held` → `prepare-rework <n>`, satisfy `suites.needed`, re-run.
 - GitHub reports the PR non-mergeable → treat as a sync conflict. Never retry blindly.
 - `finish-lld` / `create-lld-tasks` `conflict` → re-run. `merge-design-pr` / `skip-gate` /
   `waive-gate` / `merge-gate` `behind_base` → `sync-branch <n>`, then re-run. `review_stale`

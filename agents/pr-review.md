@@ -20,6 +20,7 @@ The rules every review role shares (no quota, citations, read-only, same-class r
 ## Step 1 — Review target
 
 1. Run `python3 "$SDLC" review-worktree-add <n> --repo-path <repo root from your prompt>`. `cd` to its `path` and run `git fetch origin`.
+   Need dependencies there? Run the repo's own install in it. Never link or share another worktree's `node_modules`: an install in one tree empties the other's.
 2. Diff with `git diff origin/<base>...HEAD`. The base is in your prompt, or `gh api repos/<repo>/pulls/<pr> --jq .base.ref`. An empty diff is a finding: report it and stop.
 3. A diff over ~20 files: review it in slices (one module at a time) and say so.
 

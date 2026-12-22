@@ -1008,7 +1008,8 @@ def test_agent_guard_forces_stage_model_and_keeps_other_fields(tmp_path, sdlc_re
     assert out["updatedInput"] == {"subagent_type": "sdlc:development", "model": "sonnet",
                                    "effort": "high", "prompt": "do it", "description": "d",
                                    "run_in_background": True}
-    assert forced_model(launch(sdlc_repo, tmp_path, "sdlc:pr-review", model=None)) == "opus"
+    assert forced_model(launch(sdlc_repo, tmp_path, "sdlc:pr-review", model=None,
+                               prompt="ROLE: pr-review ISSUE: 5")) == "opus"
     assert forced_model(launch(sdlc_repo, tmp_path, "sdlc:lld", model="sonnet")) == "opus"
     assert launch(sdlc_repo, tmp_path, "sdlc:lld", model="opus") is None  # already right
 
@@ -1172,7 +1173,7 @@ def test_agent_guard_sets_stage_models_for_a_non_sdlc_parent(tmp_path, sdlc_repo
     assert forced_model(launch(sdlc_repo, tmp_path, "sdlc:development", model="opus",
                                parent=parent)) == "sonnet"
     assert forced_model(launch(sdlc_repo, tmp_path, "sdlc:pr-review", model=None,
-                               parent=parent)) == "opus"
+                               prompt="ROLE: pr-review ISSUE: 5", parent=parent)) == "opus"
     out = launch(sdlc_repo, tmp_path, "sdlc:design-review", model="sonnet", parent=parent,
                  prompt="ROLE: lld-review ISSUE: 6\nReview")
     assert forced_model(out) == "opus"

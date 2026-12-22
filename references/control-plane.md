@@ -10,6 +10,7 @@ Use these directly only when no composite (SKILL.md, "Deterministic control plan
 |---|---|
 | `next-action <epic\|initiative> --run-id <id> --sync-epic [--repo-path <p>] [--skip-epic <n> ...] [--take-over]` | The one unit to work (Step 1); on an Initiative, the Epic to descend into (`references/initiatives.md`, "The Initiative loop"). `--repo-path` is where it reads dev-lane slot holders. `--sync-epic` first syncs `epic-<n>` with `main` (`epic_sync`). `refused`: another run id holds the Epic on this machine (SKILL.md, Step 1) |
 | `list-parallel-ready <epic> --repo-path <p> --run-id <id>` / `list-design-ready <epic> --repo-path <p> [--limit N]` / `list-ready-for-review <epic>` | Dev-lane / standing-epic design-lane / review pools |
+| `ref <file> ["<heading>"]` | One section of a plugin doc (`references/` by name; `agents/`, `skills/` by path), or its headings. Read-only; use it, never a shell read of the plugin directory |
 | `lld-section --epic <n> --task <m> --repo-path <p>` | Only Task #`<m>`'s section of `epic-<n>/lld.md` |
 | `doc-root <n>` | The unit's `docRoot` / `requirementsDir` |
 | `worktree-add <n> [--unit epic\|initiative] [--base <ref>]` | The only way to make a worktree: resumes from `origin/<branch>`, else branches off the integration base. `diverged: true` → `references/parallelism.md`, "Working on a branch" |

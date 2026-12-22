@@ -25,6 +25,7 @@ from .epic_close import (
 from .gate_eval import cmd_check_gate
 from .next_action import cmd_list_ready_for_review, cmd_next_action
 from .footprint import cmd_lld_section
+from .plugin_docs import cmd_ref
 from .plugin_version import cmd_show_config
 from .worktrees import cmd_release_review_worktree, cmd_review_worktree_add, cmd_worktree_add
 from .lanes import cmd_list_design_ready, cmd_list_parallel_ready
@@ -165,6 +166,10 @@ def main(argv: Optional[list] = None) -> int:
                     help="This run's id; enables the maxTasksPerRun cap (omit = no cap)")
     p.set_defaults(func=lambda a: cmd_list_parallel_ready(
         get_work_item_provider(), a.repo_path, a.epic, a.limit, run_id=a.run_id))
+    p = sub.add_parser("ref", help="Print one section of a plugin doc, or its headings")
+    p.add_argument("file", help="A references/ file (`cloud-mode`), or an agents/ or skills/ path")
+    p.add_argument("heading", nargs="?", default=None)
+    p.set_defaults(func=lambda a: cmd_ref(a.file, a.heading))
     p = sub.add_parser("lld-section",
                         help="Print one Task's subsection of its Epic's lld.md")
     p.add_argument("--epic", type=int, required=True, help="The Epic")
