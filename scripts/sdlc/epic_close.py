@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import time
 from typing import Callable, Optional
 
 from .config import PIPELINE, Runner, all_doc_roots, base_branch, issue_branch, release_guarded
@@ -618,6 +619,9 @@ def cmd_close_epic(gh: GitHub, epic: int, repo_path: str = ".",
                               runner, {**target, **evidence, **cleaned}, base=base)
 
 
+_DELETE_POLLS = 5
+
+
 def cmd_land_epic(gh: GitHub, epic: int, repo_path: str = ".",
                   runner: Runner = _default_runner, operator_confirmed: bool = False) -> dict:
     """Land a long-lived standing Epic's `epic-<n>` into `main` and keep the Epic open
@@ -637,6 +641,10 @@ def cmd_land_epic(gh: GitHub, epic: int, repo_path: str = ".",
                 "reason": f"#{epic} sits under an Initiative -- it closes into the initiative "
                           f"branch with close-epic once its sibling Epics closed"}
     branch, base = epic_branch(epic), epic_base(gh, epic, list(issues.values()))
+    if ensure_branch_on_origin(repo_path, branch, base=base, runner=runner) == "created":
+        return {"epic": epic, "landed": False, "branch": branch, "branch_state": "created",
+                "reason": f"`{branch}` was missing on origin (an earlier landing deleted it): "
+                          f"re-cut from `{base}`, nothing to land"}
     # The merge deletes `epic-<n>` (delete_branch_on_merge) and GitHub retargets open child
     # PRs to main: land only between children.
     into = sorted(p["number"] for p in gh.prs_into_branch(branch))
@@ -692,6 +700,11 @@ def cmd_land_epic(gh: GitHub, epic: int, repo_path: str = ".",
                           f"operator's call -- ask, then re-run with --operator-confirmed"}
     gh.pr_ready(pr_number)
     gh.pr_merge(pr_number, method="merge")
+    # delete_branch_on_merge runs shortly after the merge: re-cut after it, not before.
+    for _ in range(_DELETE_POLLS):
+        if not on_origin_now(repo_path, branch, runner):
+            break
+        time.sleep(2)
     recut = ensure_branch_on_origin(repo_path, branch, base=base, runner=runner)
     gh.issue_comment(epic, f"🛬 Landed `{branch}` into `{base}` (PR #{pr_number}). The Epic "
                            f"stays open; its next children branch from `{branch}` again.")
@@ -1224,7 +1237,7 @@ from .run_state import archive_run_state  # noqa: E402
 from .plugin_version import worktree_path_for_branch  # noqa: E402
 from .worktrees import (  # noqa: E402
     BranchWorkspace, _fetch_origin, _resume_live_worktree, _run_retry_transient, _with_workspace, branch_lock,
-    ensure_branch_on_origin,
+    ensure_branch_on_origin, on_origin_now,
 )
 from .design_gates import MergeConflict, cmd_sync_branch, git_reconcile_branch  # noqa: E402
 from .checks import (  # noqa: E402

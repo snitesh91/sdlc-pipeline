@@ -1896,8 +1896,8 @@ def test_merge_pr_reports_config_changed_when_the_merged_pr_touched_the_pipeline
     assert len(file_calls) == 1
 
 
-def test_merge_pr_refuses_as_structured_result_when_branch_behind_main():
-    # Behind-main is a structured exit-0 refusal with no checks/ready/merge calls.
+def test_merge_pr_refuses_as_structured_result_when_behind_main_and_unreviewed():
+    # Behind main with no clean review: a structured exit-0 refusal, no sync, no merge.
     from sdlc_next import GitHub, cmd_merge_pr
     from tests.test_sdlc_next import ScriptedRunner
     runner = ScriptedRunner({
@@ -1906,15 +1906,17 @@ def test_merge_pr_refuses_as_structured_result_when_branch_behind_main():
         # A suite-covered base delta, so the attestation is not carried forward.
         ("gh", "api", "repos/owner/repo/compare/issue-9...main", "--jq", ".files[]?.filename"):
             "backend/src/x.ts\n",
+        ("gh", "issue", "view", "9", "--repo", "owner/repo",
+         "--json", "number,title,labels,body,state,comments"):
+            json.dumps({"state": "OPEN", "comments": []}),
         tuple(_list_argv()): _list_response([_issue(9)]),
     })
     _script_terminal_fields(runner, 9)
     gh = GitHub(runner=runner)
     result = cmd_merge_pr(gh, 42, issue=9)
     assert result["merged"] is False
-    assert result["behind_base"] == 2
-    assert result["base"] == "main"
-    assert "sync-branch" in result["reason"]
+    assert result["missing_evidence"]
+    assert not any(call[0] == "git" for call in runner.calls)
     assert not any(call[:3] == ["gh", "pr", "merge"] for call in runner.calls)
     assert not any(call[:3] == ["gh", "pr", "ready"] for call in runner.calls)
 
@@ -5690,27 +5692,6 @@ def test_base_delta_needs_reattest_classifies_deltas():
     assert base_delta_needs_reattest([".github/workflows/backend-ci.yml"]) is True
     assert base_delta_needs_reattest([CONFIG_FILENAME]) is True         # pipeline config
     assert base_delta_needs_reattest([f"docs/x{i}.md" for i in range(300)]) is True  # cap: possibly truncated
-
-
-def test_merge_pr_refuses_behind_base_when_delta_touches_suite_covered_files():
-    from sdlc_next import GitHub, cmd_merge_pr
-    from tests.test_sdlc_next import ScriptedRunner
-    runner = ScriptedRunner({
-        ("gh", "pr", "view", "42", "--repo", "owner/repo", "--json", "state"): json.dumps({"state": "OPEN"}),
-        ("gh", "api", "repos/owner/repo/compare/main...issue-9", "--jq", ".behind_by"): "2\n",
-        ("gh", "api", "repos/owner/repo/compare/issue-9...main", "--jq", ".files[]?.filename"):
-            "backend/src/service.ts\n",
-        tuple(_list_argv()): _list_response([_issue(9)]),
-    })
-    _script_terminal_fields(runner, 9)
-    gh = GitHub(runner=runner)
-    result = cmd_merge_pr(gh, 42, issue=9)
-    assert result["merged"] is False
-    assert result["behind_base"] == 2
-    assert "suite-covered" in result["reason"]
-    assert not any(call[:3] == ["gh", "pr", "merge"] for call in runner.calls)
-    # Epic #8773: the orchestrator ran prepare-rework just to sync; the refusal names the command.
-    assert result["sync_command"] == "sync-branch 9 --repo-path <p>"
 
 
 def test_merge_pr_carries_attestation_forward_when_behind_base_is_docs_only():

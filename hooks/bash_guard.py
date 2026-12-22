@@ -12,8 +12,8 @@ import re
 import shlex
 import sys
 
-from _common import (REVIEW_CHILD, REVIEW_ROLES, emit, heartbeat, load_json, read_input,
-                     repo_config, review_child_role, run, run_states, sdlc_role)
+from _common import (REVIEW_CHILD, REVIEW_ROLES, cloud_session, emit, heartbeat, load_json,
+                     plugin_root, read_input, repo_config, review_child_role, run, run_states, sdlc_role)
 
 SDLC = 'python3 "$SDLC"'
 # Wrapper -> its options that consume the next word; `timeout` also takes a duration.
@@ -44,7 +44,7 @@ GH_API_OPTS_WITH_VALUE = {"-X", "--method", "-H", "--header", "-f", "--raw-field
                           "--hostname", "--cache", "-p", "--preview"}
 
 # Control-plane commands a stage agent may run; everything else is the orchestrator's.
-READ_ONLY_COMMANDS = {"show-config", "doc-root", "lld-section", "pairing-counts", "pr-checks",
+READ_ONLY_COMMANDS = {"ref", "show-config", "doc-root", "lld-section", "pairing-counts", "pr-checks",
                       "check-level", "cite",
                       "verify-citations", "audit-issues", "check-gate",
                       "check-initiative-closeable", "initiative-profile"}
@@ -124,6 +124,12 @@ REASONS = {
                         "reset, checkout or switch): read through origin/ refs or your "
                         "review-worktree-add tree, revert a probe with `git restore <file>`, and "
                         "describe the fix in your review; the owning stage applies it.",
+    "review-node-modules": "Never link another worktree's node_modules into a review worktree: an "
+                           "install in one tree empties the other's. Run the repo's own install "
+                           "in your review worktree.",
+    "plugin-doc-read": f"A shell read of the plugin's docs can stop a cloud session on a "
+                       f"permission prompt. Use {SDLC} ref <file> [\"<heading>\"] (no heading: "
+                       f"lists them), or the Read or Grep tool.",
     "mark-issue-closed": f"mark-issue-closed is CI's (`issues: closed`): close a unit with "
                          f"{SDLC} close-issue <n> [--repo-path <p>].",
     "claude-session": "Starting or messaging Claude sessions (`claude`, `claude --cloud`) is the "
@@ -406,7 +412,23 @@ def check_role(words: list, role: str):
         sub, rest = _git_sub(words[1:])
         if sub in ("commit", "push", "merge", "reset", "checkout", "switch"):
             return "review-git-write"
+    if role in REVIEW_ROLES | {REVIEW_CHILD} and words[0] == "ln" \
+            and any("node_modules" in w for w in words[1:]):
+        return "review-node-modules"
     return None
+
+
+DOC_READERS = {"sed", "awk", "grep", "rg", "cat", "head", "tail", "less"}
+
+
+def plugin_doc_read(command: str) -> bool:
+    """Whether a segment reads the plugin's own docs with a shell tool."""
+    root = plugin_root().rstrip("/") + "/"
+    roots = (root, "$CLAUDE_PLUGIN_ROOT/", "${CLAUDE_PLUGIN_ROOT}/")
+    return any(words and words[0] in DOC_READERS
+               and any(w.startswith(roots) and ("/references" in w or w.endswith(".md"))
+                       for w in words[1:])
+               for words in map(leading_words, segments(command)))
 
 
 DEFAULT_BRANCH_PREFIXES = ("issue-", "epic-", "initiative-")
@@ -526,6 +548,8 @@ def main() -> int:
         return 0
     try:
         key = verdict(command, role, branch_prefixes(config), guarded_release(config))
+        if not key and cloud_session() and plugin_doc_read(command):
+            key = "plugin-doc-read"
     except ValueError:  # unbalanced quotes etc. -- let the shell report it
         return 0
     if key:

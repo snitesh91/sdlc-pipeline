@@ -19,6 +19,7 @@ step. "Parallel" means more than one child's handoff loop is live; nothing decid
 ## Reference files — read on demand, not upfront
 
 All under `${CLAUDE_PLUGIN_ROOT}/references/`.
+In Bash, read one with `python3 "$SDLC" ref <file> ["<heading>"]` (no heading: lists them), never `sed`/`grep`/`cat`.
 
 | File | Read it when |
 |---|---|
