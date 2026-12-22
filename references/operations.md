@@ -60,7 +60,7 @@ Revert the probe with `git restore <file>`. The Bash guard denies a review role 
 
 - `stage:X` / `status:X` mean "Stage field = X" / "Pipeline Status field = X", never labels. `epic:architected` is a runtime label (`pipeline.labels.architected`).
 - Unit kind (Initiative / Epic / Task) comes **only** from `pipeline.classification` (default labels `type:initiative` / `type:epic` / `type:task`). A parentless `Feature` is not an Epic.
-- Create every issue with `create-issue --parent <n> --title .. --body .. --type <T> [--priority <P>] [--effort <E>]`. It sets every field below and the classification label (Priority/Effort from the flag, else `pipeline.issueDefaults`). A refusal lists the valid values.
+- Create every issue with `create-issue --parent <n>|--rtb <milestone> --title .. --body .. --type <T> [--priority <P>] [--effort <E>]`. It sets every field below and the classification label (Priority/Effort from the flag, else `pipeline.issueDefaults`). A refusal lists the valid values.
 - On a post-create failure (`ok: false`), run the `repair-issue` command its `reason` gives. Never re-run `create-issue`.
 - Under a non-standing Epic, follow `create-issue` with `set-stage` (`finish-lld` stages the Tasks it creates; a closing-run `Bug` goes through `file-closing-delta`).
 - `audit-issues` lists open issues missing a field with each `repair` command, children first. Never let the container's repair hold up the children.

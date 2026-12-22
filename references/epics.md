@@ -77,10 +77,22 @@ Stage options: `Product`, `Architecture`, `Development`, `PR Review`, `LLD`.
 ### The 100-sub-issue cap
 
 GitHub caps a parent at 100 sub-issues, **closed ones included**. At the cap `create-issue`
-still creates the issue and sets its fields, but returns `ok: false`, `linked: false`,
-`reason_code: sub_issue_cap` (`repair-issue --parent` reports the same). `next-action` never
-drives an unlinked issue. Unlink closed sub-issues, or rotate a standing epic before it fills
-(e.g. `RTB-2`). Then run `repair-issue <n> --parent <p>`.
+refuses and creates nothing. When the parent fills between that check and the link, the issue
+exists with its fields but unlinked: `ok: false`, `linked: false`, `reason_code: sub_issue_cap`.
+Never re-run it; run `repair-issue <n> --parent <p>` with a parent that has room. `next-action`
+never drives an unlinked issue.
+
+**RTB Epics** (the long-lived standing Epics that take backlog work) roll over by themselves.
+Never look one up by number or title, and never write its number in a doc:
+
+- `rtb` lists them: open, standing, no parent, a milestone; never a Bugs or Release Epic.
+  `rtb --milestone <m> [--product <p>] [--hotfix]` returns the one `epic` that takes new work.
+- `create-issue --rtb <m> [--product <p>] [--hotfix] --type <T> --title .. --body ..` files
+  under it. At 95 sub-issues it first creates the successor Epic (same milestone and labels, the
+  title's number bumped), links both and files there (`rolled_over_from`). The full Epic stays
+  open until its own items finish.
+- None or several matches: `refused` with `candidates`. Never guess: add `--product`, or ask.
+- `<p>` is a `docRoots` name, or `default` when no entry matches the Epic.
 
 ## Doc layout at the epic level
 
@@ -333,9 +345,8 @@ untracked output before a reconcile or the merge, and refuses on a tracked chang
 **Every manual-testing finding is its own `Bug`:** `file-closing-delta <epic> --title ..
 --body .. [--priority P] [--effort E] [--start | --defer]`. `--start` = close-blocker lane.
 `--defer` files it under the Initiative's Bugs Epic instead, or directly under the open
-Initiative when it has none. `--priority` takes only a configured option
-(`priorityOptionIds`); a severity word (Blocker, Critical, Normal, Low) is never one. Omit it to
-take `issueDefaults.priority`.
+Initiative when it has none. `--priority` takes a configured option (`priorityOptionIds`) or a
+severity: Blocker and Critical mean `Urgent`, Normal means `issueDefaults.priority` (the default).
 
 **Fix now or defer, for every bug an Epic finds in its own code** (development, review, test
 Tasks, the exploratory pass). Decide it yourself; never ask the operator:

@@ -138,6 +138,26 @@ def cmd_reopen_epic(gh: GitHub, epic: int) -> dict:
     return {"epic": epic, "reopened": True, "initiative": initiative}
 
 
+def cmd_reopen_issue(gh: GitHub, issue: int, reason: str) -> dict:
+    """Reopen a closed plain issue: Pipeline Status `todo`, and `reason` as a comment. Its Stage
+    stays cleared, so the next survey routes it like a new one. Refuses (exit 0) an open issue
+    and an Epic or Initiative; `warning` when its parent is closed (no run would drive it)."""
+    info = gh.issue_epic_info(issue)
+    why = ("is not closed" if gh.issue_view(issue)["state"] != "CLOSED" else
+           "is an Epic or Initiative (a Bugs Epic: `reopen-epic`)"
+           if is_epic(info) or is_initiative(info) else None)
+    if why:
+        return {"issue": issue, "reopened": False, "refused": True, "reason": f"#{issue} {why}"}
+    gh.issue_reopen(issue)
+    gh.set_pipeline_status_field(issue, "todo")
+    gh.issue_comment(issue, f"🔁 Reopened: {reason}")
+    parent = (info.get("parent") or {}).get("number")
+    closed_parent = parent and gh.issue_view(parent)["state"] == "CLOSED"
+    return {"issue": issue, "reopened": True, "parent": parent,
+            **({"warning": f"its parent #{parent} is closed: `reparent-issue {issue} --parent <p>`"}
+               if closed_parent else {})}
+
+
 def _remote_head(repo_path: str, branch: str, runner: Runner) -> Optional[str]:
     """`origin/<branch>`'s head, read from origin (`ls-remote`; the clone's shared listing when
     fetch dedupe is on, refreshed once a write may move origin); None when absent."""

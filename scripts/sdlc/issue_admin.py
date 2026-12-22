@@ -118,13 +118,14 @@ def _issue_kind(type_name: str) -> str:
 
 
 def _option_name(field: str, value, options: dict, aliases: Optional[dict] = None) -> str:
-    """`value` (or an `aliases` entry for it) matched case-insensitively to one of `options`'
-    names; GhError listing the valid values if none."""
-    if aliases and value is not None and str(value).strip().lower() in aliases:
-        value = aliases[str(value).strip().lower()]
-    for name in options:
-        if value is not None and name.lower() == str(value).strip().lower():
-            return name
+    """`value` matched case-insensitively to one of `options`' names, else its `aliases` entry;
+    GhError listing the valid values if none."""
+    wanted = str(value).strip().lower() if value is not None else None
+    names = {name.lower(): name for name in options}
+    alias = (aliases or {}).get(wanted)
+    found = names.get(wanted) or (names.get(alias.lower()) if alias else None)
+    if found:
+        return found
     valid = ", ".join(sorted(options))
     extra = f" (aliases: {', '.join(sorted(aliases))})" if aliases else ""
     raise GhError(f"{field} {value!r} is not a configured option -- valid values: {valid}{extra}. "
@@ -144,12 +145,14 @@ def issue_field_values(priority: Optional[str] = None, effort: Optional[str] = N
     return out
 
 
-def cmd_create_issue(gh: GitHub, title: str, body: str, parent: int, labels: list,
+def cmd_create_issue(gh: GitHub, title: str, body: str, parent: Optional[int], labels: list,
                      type_name: str = "Task", priority: Optional[str] = None,
-                     effort: Optional[str] = None, blocked_by: Optional[list] = None) -> dict:
+                     effort: Optional[str] = None, blocked_by: Optional[list] = None,
+                     milestone: Optional[int] = None) -> dict:
     """Create an issue with its native Issue Type (mandatory), parent link, Pipeline Status
     `todo`, Priority/Effort when configured, and a native `blockedBy` edge on each of
-    `blocked_by` (how Epics are ordered). Inputs are validated before creating; a later step
+    `blocked_by` (how Epics are ordered). Only an Epic or Initiative may have no `parent`.
+    `milestone` is a milestone number. Inputs are validated before creating; a later step
     failing returns `ok: False` naming the created issue."""
     known = sorted({*KNOWN_ISSUE_TYPES, *ISSUE_TYPE_IDS})
     if type_name not in known:
@@ -160,13 +163,17 @@ def cmd_create_issue(gh: GitHub, title: str, body: str, parent: int, labels: lis
             f"-> Issue types and add its GraphQL id to projectFields.issueTypeIds (configured: "
             f"{sorted(ISSUE_TYPE_IDS)}). Refused before creating anything -- every pipeline "
             f"issue carries a native type.")
+    if parent is None and _issue_kind(type_name) not in ("epic", "initiative"):
+        raise GhError(f"a {type_name} needs a parent: pass --parent <n> or --rtb <milestone> (only "
+                      f"an Epic or Initiative may have none). Refused before creating anything.")
     fields = issue_field_values(priority, effort)
     rule = PIPELINE.get("classification", {}).get(_issue_kind(type_name)) or {}
     if rule.get("field") == "label" and rule["value"] not in labels:
         labels = [*labels, rule["value"]]
     # Parent first: re-runs of cut-phase-tasks / create-lld-tasks find a half-made
     # issue only through its parent link, so any later failure must not duplicate it.
-    steps = [("add_sub_issue", lambda n: gh.add_sub_issue(parent, n)),
+    steps = [*([("add_sub_issue", lambda n: gh.add_sub_issue(parent, n))]
+               if parent is not None else []),
              ("set_issue_type", lambda n: gh.set_issue_type(n, type_name)),
              ("set_pipeline_status", lambda n: gh.set_pipeline_status_field(n, "todo"))]
     if "priority" in fields:
@@ -178,12 +185,13 @@ def cmd_create_issue(gh: GitHub, title: str, body: str, parent: int, labels: lis
     # Refuse before creating at the parent's cap: a created-but-unlinked issue is invisible to
     # the parent-link lookups re-runs use, so each retry would duplicate it.
     total_of = getattr(gh, "sub_issue_total", None)
-    if total_of and total_of(parent) >= SUB_ISSUE_CAP:
+    if parent is not None and total_of and total_of(parent) >= SUB_ISSUE_CAP:
         raise GhError(f"#{parent} already has {SUB_ISSUE_CAP} sub-issues (GitHub's cap, closed "
                       f"children count): nothing was created. Unlink closed sub-issues from "
                       f"#{parent}, or rotate to a new parent (references/epics.md, \"The "
                       f"100-sub-issue cap\"), then re-run.")
-    number = gh.issue_create(title, body, labels)
+    number = gh.issue_create(title, body, labels,
+                             **({"milestone": milestone} if milestone else {}))
     result = {"issue": number, "parent": parent, "type": type_name,
               "pipeline_status": "todo", **fields,
               **({"blocked_by": list(blocked_by)} if blocked_by else {})}
@@ -204,7 +212,9 @@ def cmd_create_issue(gh: GitHub, title: str, body: str, parent: int, labels: lis
                     "error": str(e),
                     "reason": f"issue #{number} was created but {name} failed ({todo} not "
                               f"done). Do NOT re-run create-issue -- that duplicates it. Run "
-                              f"`repair-issue {number} --parent {parent} --type {type_name}"
+                              f"`repair-issue {number}"
+                              + (f" --parent {parent}" if parent is not None else "")
+                              + f" --type {type_name}"
                               + "".join(f" --{k} {v}" for k, v in fields.items())
                               + "` and" + (f" then{edges}" if edges else "") + " continue."}
     if capped:

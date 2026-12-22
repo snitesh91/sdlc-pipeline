@@ -406,9 +406,10 @@ EFFORT_OPTION_IDS = _PF.get("effortOptionIds") or {}
 PRIORITY_RANK = {"Urgent": 0, "High": 1, "Medium": 2, "Low": 3}
 
 
-# Common spellings from other trackers -> this repo's top Priority value. Accepted by
+# Common spellings from other trackers -> this repo's Priority value (`Normal`: the default one). Accepted by
 # create-issue / repair-issue so `--priority Critical` (or `Blocker`) is not refused.
-PRIORITY_ALIASES = {"critical": "Urgent", "blocker": "Urgent"}
+PRIORITY_ALIASES = {"critical": "Urgent", "blocker": "Urgent",
+                    "normal": PIPELINE["issueDefaults"]["priority"]}
 
 
 # The native Stage / Pipeline Status fields are the sole source of truth for

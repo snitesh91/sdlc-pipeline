@@ -74,7 +74,9 @@ class WorkItemProvider(Protocol):
     def issue_node_id(self, number: int) -> str: ...
     def issue_fields(self, number: int) -> dict: ...
     def issue_epic_info(self, number: int) -> dict: ...
-    def issue_create(self, title: str, body: str, labels: list) -> int: ...
+    def issue_create(self, title: str, body: str, labels: list,
+                     milestone: Optional[int] = None) -> int: ...
+    def milestone_number(self, number: int) -> Optional[int]: ...
     def issue_comment(self, number: int, body: str) -> None: ...
     def issue_close(self, number: int, reason: str = "completed") -> None: ...
     def issue_reopen(self, number: int) -> None: ...
@@ -292,10 +294,19 @@ class GitHub:
         self._run(["gh", "api", "-X", "PATCH", f"repos/{self.repo}/pulls/{number}",
                    "-f", f"base={base}"])
 
-    def issue_create(self, title: str, body: str, labels: list) -> int:
+    def milestone_number(self, number: int) -> Optional[int]:
+        """The number of issue `number`'s milestone (what `issue_create` takes), else None."""
+        out = self._run(["gh", "api", f"repos/{self.repo}/issues/{number}", "--jq",
+                         ".milestone.number // empty"]).strip()
+        return int(out) if out else None
+
+    def issue_create(self, title: str, body: str, labels: list,
+                     milestone: Optional[int] = None) -> int:
         argv = ["gh", "api", f"repos/{self.repo}/issues", "-f", f"title={title}", "-f", f"body={body}"]
         for l in labels:
             argv += ["-f", f"labels[]={l}"]
+        if milestone:
+            argv += ["-F", f"milestone={milestone}"]
         out = self._run(argv)
         return json.loads(out)["number"]
 
