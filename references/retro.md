@@ -20,8 +20,8 @@ Present findings in chat and ask before editing. Once approved:
 1. In a clone of the plugin repo: `git checkout -B retro/<date> origin/main`, edit
    `skills/run/SKILL.md` / `references/*` / `agents/*` / `hooks/*`, bump
    `.claude-plugin/plugin.json` `version`, add a 1–2 line entry to `references/history.md`,
-   commit, push, merge to `main` (PR, or fast-forward if the operator says so), and tag it.
-   Before tagging, `(cd scripts && SDLC_RELEASE_TAG=<tag> python3 -m pytest -q -k release)`
+   commit, push, merge to `main` (PR, or fast-forward if the operator says so). CI tags the merged
+   version (`tests.yml`, job `tag`). Before merging, `(cd scripts && SDLC_RELEASE_TAG=<tag> python3 -m pytest -q -k release)`
    must pass (manifest version = tag). An unpushed edit is a failed retro. **A change to
    `scripts/` or `hooks/` must pass `(cd scripts && python3 -m pytest -q)` and
    `python3 -m pytest -q hooks/tests` before pushing.** A control-plane fix also gets a regression test plus a positive
