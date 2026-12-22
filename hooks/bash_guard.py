@@ -87,11 +87,11 @@ RUN_LIVE_HOURS = 8
 
 REASONS = {
     "graphql": f"Hand-run GraphQL is blocked: the control plane owns GitHub reads and writes. Use {SDLC} <command> (next-action, check-gate, pr-checks, resolve-thread, audit-issues, ...).",
-    "api-mutation": f"Hand-run GitHub REST mutations are blocked. Use the {SDLC} command that owns the change (set-stage, create-issue, mark-blocked, open-gate, ...).",
-    "issue create": f"Use {SDLC} create-issue --parent <n> --title ... --body ... --type T [--priority P] [--effort E] (orchestrator only; stage agents report it in their handoff).",
+    "api-mutation": f"Hand-run GitHub REST mutations are blocked. Use the {SDLC} command that owns the change (set-stage, create-issue, comment, edit-issue, reopen-issue, mark-blocked, open-gate, ...).",
+    "issue create": f"Use {SDLC} create-issue --parent <n>|--rtb <milestone> --title ... --body ... --type T [--priority P] [--effort E] (orchestrator only; stage agents report it in their handoff).",
     "issue edit": f"Issue fields are control-plane-owned: use {SDLC} edit-issue <n> [--title T] [--body-file F] [--add-label L] [--remove-label L], {SDLC} set-stage / add-blocked-by / mark-blocked, or {SDLC} place <n> --where cloud|local for the placement label. Stage agents report the change in their handoff instead.",
     "issue close": f"Use {SDLC} close-issue <n> [--repo-path <p>] (orchestrator only).",
-    "issue reopen": "Reopening an issue is the operator's call; report it (stage agents: outcome needs-human).",
+    "issue reopen": f"Use {SDLC} reopen-issue <n> --reason ... once the operator says so (stage agents: outcome needs-human).",
     "pr create": f"Use {SDLC} open-dev-pr (development), {SDLC} open-design-pr, {SDLC} open-gate or {SDLC} open-initiative-pr (orchestrator). An operator-directed PR outside the pipeline (main thread only) names its non-pipeline branch explicitly: gh pr create --head <branch> ...",
     "pr merge": f"Use {SDLC} merge-pr <pr> --issue <n>; it is the only code merge gate ({SDLC} merge-design-pr for a phase-Task's design PR; {SDLC} close-epic <n> for an epic branch; {SDLC} merge-initiative-pr <i> for an initiative branch; {SDLC} merge-gate <pr> --issue <n> --stage <s> --operator-confirmed for a gate PR, only when the operator explicitly said to merge it). An operator PR outside the pipeline (main thread only) is merged by its non-pipeline branch: gh pr merge <branch> ...",
     "pr ready": f"Use {SDLC} merge-pr <pr> --issue <n>; it marks the PR ready itself.",

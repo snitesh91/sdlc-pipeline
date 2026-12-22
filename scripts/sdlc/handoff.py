@@ -316,7 +316,9 @@ def cmd_post_comment(gh: WorkItemProvider, issue: int, role: str, body_file: str
         and (role == "pr-review" or parked_for_epic_regate(gh, issue)))
     if stage not in stages or not claimed:
         raise GhError(f"#{issue} is at Stage {stage!r} / status {status!r}, not claimed at "
-                      f"{role!r} -- post-comment only serves the stage that holds the claim")
+                      f"{role!r} -- post-comment only serves the stage that holds the claim. "
+                      f"For a plain note on any issue the orchestrator runs `comment {issue} "
+                      f"--body-file <file>`; a stage agent puts it in its handoff")
     tag = f"<!-- role-comment: {role} @ "
     last = next((c for c in reversed(gh.issue_view(issue).get("comments") or [])
                  if tag in (c.get("body") or "")), None)
