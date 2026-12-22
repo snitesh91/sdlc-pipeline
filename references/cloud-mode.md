@@ -12,19 +12,20 @@ decides which side owns an Epic; the two never work on the same Epic. A run need
   it: stop and relay `reason`.
 - **Starting a session from a cloud session:** `launch-cloud-epic` returns
   `launch_in_session: true` with `prompt`. Find the session-creation tool (`ToolSearch`
-  "create session"), start a session on this repo with exactly `prompt`, then run
+  "create session"), start a session on this repo with exactly `prompt` (the tool rejects a
+  prompt that opens with `/`), then run
   `record-cloud-session <epic> --session <new id or url>`. No such tool: never try
   `claude --cloud` in the container. Relay each `prompt` to the operator once, to start from
   claude.ai, and never call `launch-cloud-epic` for that Epic again in this run (pass
   `--skip-epic <epic>` to `next-action <initiative>`).
 - **A cloud Initiative run** (the Initiative carries the cloud label) does the Initiative's own
-  work in session (IRD, Gate A, Epic cut). With `initiativeEpics: "cloud"` it then launches one
-  session per Epic ("Initiative → cloud Epics") and never waits for them: end
-  `waiting-epic --waits-on <open Epics>`.
-- **A cloud Epic run that closes its Epic** runs `cloud-status <initiative>` before it ends:
-  launch each `launchable` Epic; on `all_closed` with `cloud: true`,
-  launch it (`prompt` `/sdlc:run <initiative>`, then `record-cloud-session <initiative>
-  --session …`) so it closes.
+  work in session (IRD, Gate A, Epic cut). With `initiativeEpics: "cloud"` it never drives an
+  Epic: it launches one session per Epic and coordinates them ("The coordinator").
+- **A cloud Epic run that ends or hands over** runs `end-cloud-session`. When it returns
+  `notify`, send `message` to `session` (`send_message`) and end: the coordinator starts every
+  other session. Without `notify`, after closing its Epic it runs `cloud-status <initiative>`:
+  launch each `launchable` Epic; on `all_closed` with `cloud: true`, run `launch-cloud-epic
+  <initiative>` so the Initiative closes.
 - **Laptop-only work** (a real phone, an emulator, Stage, a host the cloud denies) is a
   release item (`references/verification-rules.md`, "Local stack only"); as a release Task
   it sits under the product's standing backlog Epic, which stays local-placed. Never a local Task inside a cloud
@@ -75,7 +76,7 @@ python3 "$SDLC" place <n> --where cloud|local [--force] --repo-path <p>
 
 A cloud session drives its one Epic or Initiative through Steps 1–4 until the Epic closes
 (`close-epic` when `pipeline.epicClose.auto` allows). It never uses continuous mode or
-`ScheduleWakeup`.
+`ScheduleWakeup`. An Initiative session that coordinates follows "The coordinator" instead.
 
 - A wait parks only its unit. Dispatch every other runnable unit, then ask in session ("Human
   channel"; a gate: `references/gates.md`, "Deciding a gate in session"). Run
@@ -113,6 +114,7 @@ The recorded wait drives the relaunch ("Initiative → cloud Epics"). Then Step 
 On `stop-at-cap`, finish in-flight work, then start the successor session yourself:
 
 1. `end-cloud-session <epic> --outcome context-reset` (frees this session's slot).
+   On `notify`, message the coordinator and end; it starts the successor. Skip step 2.
 2. `launch-cloud-epic <epic> --relaunch --repo-path <p>`, then start and record the session
    ("Cloud-first runs"). An Initiative session passes its own number. On `refused` or an error,
    relay it and end: the Epic stays `relaunch_ready` (`cloud-status`) for any later run.
@@ -214,6 +216,10 @@ is cloud-only: never add it to the driven repo's `.claude/settings.json`, which 
     "allow": ["Bash", "Read", "Edit(//tmp/**)", "Write(//tmp/**)",
               "mcp__claude-code-remote__send_message", "mcp__claude-code-remote__get_session",
               "mcp__claude-code-remote__list_sessions", "mcp__claude-code-remote__list_events",
+              "mcp__claude-code-remote__create_session", "SendMessage", "ListAgents",
+              "Bash(git push origin issue-*)", "Bash(git push -u origin issue-*)",
+              "Bash(git push origin HEAD:issue-*)",
+              "Read(//root/.claude/plugins/**)",
               "Artifact", "mcp__claude-artifacts__publish_files", "mcp__claude-artifacts__get_artifact"],
     "ask": ["Bash(gh workflow run *)", "Bash(tofu apply *)", "Bash(terraform apply *)",
             "Bash(gcloud *)", "Bash(vercel *)"] } }
@@ -225,7 +231,10 @@ is cloud-only: never add it to the driven repo's `.claude/settings.json`, which 
 - Edits in the repo checkout follow the session's permission mode, as before.
 - Merge the profile into an existing `~/.claude/settings.json` (e.g. `jq -s '.[0] * .[1]'`);
   never overwrite it.
-- Remote-session tools that create or archive sessions, or change environments, keep prompting.
+- `create_session` is allowed for one use: a unit this run launches (`launch-cloud-epic` said so).
+  Never start any other session. Archiving a session or changing an environment keeps prompting.
+- Auto mode ignores the bare `Bash` rule, so the narrow push rules matter. Run a Task-branch push
+  as its own command (`git push origin issue-<n>`), never chained after `git add` / `git commit`.
 
 ## Initiative → cloud Epics
 
@@ -251,13 +260,36 @@ Epic its own cloud session. With `"local"`, a cloud Initiative run drives its Ep
   marker with `manual=1`). `<n>` is an Epic or an Initiative.
 - **Idempotent:** a live session is never relaunched (`already_running`). `ok: false` with
   `output_tail`: no session id printed; relay the tail.
-- **`none`** names each Epic's cloud state; report and end. In the cloud, each closing Epic
-  session launches the next ("Cloud-first runs"). On a laptop, re-run `/sdlc:run <initiative>`
+- **`none`** names each Epic's cloud state. In the cloud, continue with "The coordinator". On a
+  laptop, report and end; re-run `/sdlc:run <initiative>`
   to launch newly runnable Epics and, once all close, to close the Initiative
   (`references/initiatives.md`, "Closing an Initiative").
 - **Optional watch** (laptop only; offer once at the end): a `Monitor` on
   `until python3 "$SDLC" cloud-status <initiative> | grep -q '"attention": true'; do sleep 600; done`.
   When it fires, re-run `next-action <initiative>` and act on `cloud-status`.
+
+### The coordinator
+
+A cloud Initiative session with cloud Epics stays live until its Initiative closes. It never
+runs an Epic's stage, claims its units, or repeats an Epic's questions: each Epic session asks
+its own operator questions, in its own session.
+
+Run `coordinate-epics <initiative> --repo-path <p>` after launching, on every message from an Epic
+session, and on every timer check. Then act on what it returns:
+
+| Field | Do |
+|---|---|
+| `launch` | `launch-cloud-epic <epic> --repo-path <p>` for each, start and record it ("Cloud-first runs"). It covers restarts: an Epic whose session ended or handed over comes back here |
+| `nudge` | Send `message` to `session` with `send_message`. Send nothing else |
+| `remind` | One line each to the operator: the Epic, inactive since when (their time zone), `url`. Never state or guess its question |
+| `all_closed` | Close the Initiative (`references/initiatives.md`, "Closing an Initiative"), then `end-cloud-session <initiative> --outcome closed` |
+
+- Nothing returned: end the turn with no report. The command already records each nudge and
+  reminder, so a quiet spell yields one of each, never a stream.
+- **Timer:** once, after the first launch, schedule a recurring check every 30 minutes that
+  runs this pass in this session (`CronCreate`). An idle session's VM may pause and miss it, so
+  the Epic sessions' messages are the main signal. No such tool: say so once and rely on them.
+- A session is inactive after `placement.stallMinutes`, one that waits for the operator included.
 
 ### Markers
 
@@ -267,7 +299,8 @@ Written on the Epic's issue (an Initiative's, for its own session) only by these
   [heartbeat=<iso> state=working|asking|waiting] -->`: `launch-cloud-epic` / `record-cloud-session`;
   `cloud-heartbeat`, `start-stage` and `transition` refresh `heartbeat` / `state` (at most every
   5 minutes, never failing the step).
-- `<!-- sdlc:cloud-session-nudge id=… n=<k> at=<iso> -->`: `nudge-cloud-epic`.
+- `<!-- sdlc:cloud-session-nudge id=… n=<k> at=<iso> [kind=remind] -->`: `nudge-cloud-epic`,
+  `coordinate-epics` (`kind=remind`: the operator was reminded).
 - `<!-- sdlc:cloud-session-end id=… outcome=<outcome> ended=<iso> [waits=<n>,…] -->`: `end-cloud-session`.
 
 A session is live from its launch marker until an end marker. Markers never count as activity.

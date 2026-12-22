@@ -246,7 +246,7 @@ python3 "$SDLC" next-action <epic> --run-id "$RUN_ID" --sync-epic
 | `cut-phase-tasks` | `cut-phase-tasks <epic> --repo-path <p>`, then Step 1 |
 | `run-epic` | Run that Epic's Step 1–3 loop inline, same run-id, then Step 1 on the Initiative |
 | `release-step` | Release Epic: `release-step <epic>` and follow it (`references/releases.md`); never `close-epic` |
-| `launch-cloud-epics` | `launch-cloud-epic <epic>` for each in `epics` (on `launch_in_session`: `references/cloud-mode.md`, "Cloud-first runs"), then Step 1 |
+| `launch-cloud-epics` | `launch-cloud-epic <epic>` for each in `epics` (on `launch_in_session`: `references/cloud-mode.md`, "Cloud-first runs"), then Step 1. In a cloud session, then coordinate them ("The coordinator" there); never drive an Epic yourself |
 | `stop-at-cap` | Finish in-flight units, then stop ("Stop at the run cap") |
 | `none` + `refused: true` | Another run holds this Epic. Start nothing, run no end check; relay `reason` and ask the operator (`--take-over` only on their word) |
 | `none` | Route `unstaged` children, run the end checks, then Step 4 |
@@ -385,7 +385,7 @@ doc is the whole deliverable, `open-gate` it even if waived, then `pass-gate <n>
 is the only stop: never stop at a phase boundary (after `finish-lld`, before `close-epic`) unless
 the operator asks. On `stop-at-cap` (or `stop_at_cap: true`), finish in-flight work and stop; do not call
 `next-action`/`list-parallel-ready` again. The next `/sdlc:run` resumes there (`--take-over` inside the lock window). A cloud session
-then hands over to a fresh one: `end-cloud-session <n> --outcome context-reset`, then
+then hands over to a fresh one: `end-cloud-session <n> --outcome context-reset` (on `notify`, message the coordinator and end), else
 `launch-cloud-epic <n> --relaunch`, then end (`references/cloud-mode.md`, "Handing over at the cap"). `resume`,
 `pass-gate`, `address-gate-feedback` and `in_flight` units are never capped;
 `close-issue --not-planned` never counts. The cap never changes Task carving or `blockedBy` order.

@@ -80,14 +80,14 @@ legacy ones. It returns `none` only when nothing is left.
 
 - **`cut-phase-tasks`** (`epic`): SKILL.md, "Cutting an Epic's phase-Tasks"; then call
   `next-action <initiative>` again.
-- **`run-epic`** (`epic`): run that Epic's SKILL.md Step 1–3 loop inline (`next-action <epic>
+- **`run-epic`** (`epic`; only with `initiativeEpics: "local"`): run that Epic's SKILL.md Step 1–3 loop inline (`next-action <epic>
   --run-id "$RUN_ID" --sync-epic` through its `none`, `check-epics-closeable` / `close-epic`
   and its Step 4 facts), then return to `next-action <initiative>`. **Use one `--run-id` for
   the Initiative and every Epic**: `parallelism.maxTasksPerRun` is shared, and `stop-at-cap`
   on either means finish the in-flight unit, stop and report.
 - **`launch-cloud-epics`** (`epics`): run `launch-cloud-epic <epic> --repo-path <p>` for each,
   then `next-action <initiative>` again (`references/cloud-mode.md`, "Initiative → cloud
-  Epics").
+  Epics"). A cloud session then coordinates them ("The coordinator") and drives none itself.
 - An Epic whose loop ends open (gate, `needs-human`, blocked) is parked: pass `--skip-epic
   <epic>` (repeatable) to `next-action <initiative>` for the rest of the run. Never re-enter a
   parked Epic.

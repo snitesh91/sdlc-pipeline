@@ -63,6 +63,7 @@ from .human_channel import (
 )
 from .cloud import (
     CLOUD_SESSION_OUTCOMES, HEARTBEAT_STATES, cmd_cloud_heartbeat, cmd_cloud_status,
+    cmd_coordinate_epics,
     cmd_detach_epic, cmd_end_cloud_session, cmd_launch_cloud_epic, cmd_nudge_cloud_epic,
     cmd_record_cloud_session,
 )
@@ -917,6 +918,13 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--repo-path", default=".", help="Repo whose origin holds Epic footprints")
     p.set_defaults(func=lambda a: cmd_cloud_status(get_work_item_provider(), a.number,
                                                    a.repo_path))
+    p = sub.add_parser("coordinate-epics",
+                        help="One pass of a cloud Initiative session over its Epic sessions: "
+                             "what to launch, nudge and remind")
+    p.add_argument("initiative", type=int)
+    p.add_argument("--repo-path", default=".", help="Repo whose origin holds Epic footprints")
+    p.set_defaults(func=lambda a: cmd_coordinate_epics(get_work_item_provider(), a.initiative,
+                                                       a.repo_path))
     p = sub.add_parser("status-board",
                         help="Page source for an Initiative's or Epic's status board, or --index")
     p.add_argument("number", type=int, nargs="?", default=None, help="The Initiative or Epic")
