@@ -400,6 +400,13 @@ class GitHub:
                           "--jq", ".files[]?.filename"])
         return [line for line in out.splitlines() if line.strip()]
 
+    def changed_paths(self, base: str, head: str) -> list:
+        """Paths `head` changed since `base`, a rename's old path included (REST compare; capped
+        at 300 files)."""
+        out = self._run(["gh", "api", f"repos/{self.repo}/compare/{base}...{head}",
+                          "--jq", ".files[]? | .filename, (.previous_filename // empty)"])
+        return [line for line in out.splitlines() if line.strip()]
+
     def base_delta_files(self, head: str, base: str = "main") -> list:
         """Files `base` changed since its merge-base with `head` (REST compare). GitHub
         returns at most 300 files; callers treat a delta at that cap as truncated."""

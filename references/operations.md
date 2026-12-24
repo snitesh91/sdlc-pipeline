@@ -163,7 +163,16 @@ This is a standing exception to any draft-PR rule in the operator's global `CLAU
 
 When a required suite fails on specs the diff cannot reach, run `rerun-checks <pr> --failed-only`, never a whole-job rerun. It reads the failed spec files from each red job's log, dispatches that workflow on the PR head branch with only those specs, and posts a `sdlc:deflake` marker on the PR. A workflow whose failure names no spec (setup, build) comes back in `not_deflakable`: read `ci-failure-summary`. A workflow whose red jobs were all cancelled is re-run whole and listed in `rerun`; read `pr-checks` once it finishes. The workflow needs a `workflow_dispatch` `specs` input and a `run-name` of `deflake: <specs>`; the gate matches the run to the suite by its workflow file.
 
-`pr-checks`, `merge-pr` and `close-epic` count the suite green once that dispatch passes on the same head; the check shows `(deflaked)` with its `deflaked_specs`. A new push needs a fresh run. File one flake `Bug` per deflaked spec (`references/rework.md`, "Where a finding this unit will not fix goes"), with the failing test, its error and the PR. A spec that fails its re-run is a real failure: route it as rework.
+`pr-checks`, `merge-pr` and `close-epic` count the suite green once that dispatch passes on the same head; the check shows `(deflaked)` with its `deflaked_specs`. A new push needs a fresh run, except "A fix commit" below. In a turbo log a spec is `<package>:<path>`, and only a complete red run counts: every task ran, only test tasks failed, each names all its failed files, and a failed script that chains commands with `&&` failed in its last one, a Jest or Vitest run. File one flake `Bug` per deflaked spec (`references/rework.md`, "Where a finding this unit will not fix goes"), with the failing test, its error and the PR. A spec that fails its re-run is a real failure: route it as rework.
+
+## A fix commit: re-run only what failed
+
+After you push a fix for a red turbo suite, run `rerun-checks <pr> --failed-only` on the new head. It dispatches the last red run's failed specs, and the gate then counts the suite green when the specs pass, unless the head's own whole run has failed by then. An empty `deflake` means the fix does not qualify: wait for the whole run. The gate re-checks every condition and takes the whole run when it cannot prove one:
+
+- The PR merges into `integrationBase`, never the release branch, and `pipeline.ci.fixRerunSources` is set.
+- Every commit since the red run touches only its failed spec files, or source of the one app whose tests failed, inside `fixRerunSources`. Test helpers, other specs, config, packages, the lockfile and workflows do not qualify.
+- A merge since then brought in no file the workflow covers.
+- The red run is complete (above).
 
 ## Break-glass: local merge while the PR API is down
 

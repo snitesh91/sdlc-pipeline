@@ -5,6 +5,7 @@ import fnmatch
 import io
 import json
 import os
+import posixpath
 import re
 import time
 from typing import Optional
@@ -12,7 +13,7 @@ from typing import Optional
 from .config import (
     CI_INFRA_FAILURE_PATTERNS, CONFIG, CONFIG_FILENAME, EPIC_BRANCH_PREFIX,
     INITIATIVE_BRANCH_PREFIX, ISSUE_BRANCH_PREFIX, PIPELINE, Runner, _find_config,
-    all_doc_roots, base_branch, issue_branch, release_guarded,
+    all_doc_roots, base_branch, issue_branch, release_branch, release_guarded,
 )
 from .github import GhError, GitHub, WorkItemProvider, _default_runner, _utc_now_marker
 from .units import cloud_skips_local_cleanup, current_stage, resolve_initiative_profile
@@ -544,7 +545,7 @@ def check_level(head_ref: Optional[str], base_ref: Optional[str]) -> Optional[di
 def cmd_pr_checks(gh: GitHub, pr_number: int) -> dict:
     view = gh.pr_view(pr_number, "comments,headRefOid,baseRefName")
     checks = apply_deflakes(gh, effective_checks(gh, pr_number), view.get("comments", []),
-                            view.get("headRefOid"))
+                            view.get("headRefOid"), pr_number)
     files = gh.pr_files(pr_number)
     # An epic PR into its Initiative's branch owes no deferred suite, as in close-epic.
     deferred: tuple = ()
@@ -602,17 +603,95 @@ def cmd_update_pr_body(gh: GitHub, pr: int, body_file: str) -> dict:
 
 
 # ---- deflake: re-run only a red suite's failed spec files on the same head ----
-_FAILED_SPEC_RE = re.compile(r"^\s*FAIL\s+(\S+\.(?:it-spec|spec|test)\.[cm]?[jt]sx?)\b")
+# The word before the path is a Jest project's display name (`FAIL android src/a.test.tsx`).
+_FAILED_SPEC_RE = re.compile(
+    r"^\s*FAIL\s+(?:([\w-]+)\s+)?(\S+\.(?:it-spec|spec|test)\.[cm]?[jt]sx?)(?=\s|$)")
+# `turbo run --log-order=grouped`: every line of a task is prefixed `<package>:<task>:`.
+_PACKAGE = r"(?:@[\w.-]+/)?[\w.-]+"
+_TURBO_LINE_RE = re.compile(rf"^({_PACKAGE}):(test(?::[\w-]+)*):(?: (.*))?$")
+_TURBO_TASKS_RE = re.compile(r"^\s*Tasks:\s+(\d+) successful, (\d+) total$")
+_TURBO_FAILED_RE = re.compile(r"^\s*Failed:\s+(\S.*)$")
+# The checkout is `<work>/<repo>/<repo>/<package dir>`.
+_TURBO_ERROR_RE = re.compile(
+    rf"^({_PACKAGE})#[\w:-]+:\s+ERROR\s+command \(\S*/([^/\s]+)/\2/([^\s)]+)\)")
+_SUMMARY_RE = re.compile(r"^(?:Test Suites:|\s*Test Files)\s+(?:(\d+) failed\b)?(.*)$")
+_RUNNER_RE = re.compile(r"(?:jest|vitest)\b")
+# Failures no spec file names: a vitest unhandled error, a coverage threshold.
+_UNNAMED_FAILURE_RE = re.compile(
+    r"^\s*Errors\s+\d+ error|coverage threshold for .* not met|does not meet .*threshold",
+    re.IGNORECASE)
+_NPM_SCRIPT_RE = re.compile(rf"^> {_PACKAGE}@\S+ \S+$")
 _DEFLAKE_MARKER = re.compile(
     r'<!-- sdlc:deflake workflow="([^"]+)" sha=([0-9a-f]{40}) specs=(\S+) -->')
 DEFLAKE_TITLE_PREFIX = "deflake: "
 
 
+def _log_lines(log: str) -> list:
+    return [_LOG_PREFIX_RE.sub("", _ANSI_RE.sub("", raw)).rstrip() for raw in log.splitlines()]
+
+
+def _task_failed_files(lines: list) -> Optional[set]:
+    """The spec files one failed test task names, or None unless its log proves they are all of
+    its failures and that nothing after them was left unrun."""
+    named, summaries, scripts = set(), [], []
+    for before, line in zip([""] + lines, lines):
+        if _UNNAMED_FAILURE_RE.search(line):
+            return None
+        if _NPM_SCRIPT_RE.match(before) and line.startswith("> "):
+            scripts.append([part.strip() for part in line[2:].split("&&")])
+        spec, summary = _FAILED_SPEC_RE.match(line), _SUMMARY_RE.match(line)
+        if spec:
+            named.add((spec.group(1), posixpath.normpath(spec.group(2))))
+        if summary:
+            summaries.append(summary)
+    # `a && b` stops at a's failure, so b's tests may never have run: each chain must end in a
+    # test runner, every runner must have reported, and only the last one failed.
+    runners = [part for parts in scripts for part in parts if _RUNNER_RE.match(part)]
+    if not runners or len(summaries) != len(runners) \
+            or any(len(parts) > 1 and not _RUNNER_RE.match(parts[-1]) for parts in scripts) \
+            or [bool(m.group(1)) for m in summaries] != [False] * (len(runners) - 1) + [True]:
+        return None
+    paths = {p for _, p in named}
+    # Jest prints a path a second time from its rootDir: `a.spec.ts` beside `src/a.spec.ts`.
+    files = {p for p in paths if not any(q.endswith("/" + p) for q in paths)}
+    # A file that failed in two Jest projects counts twice.
+    totals = {len(files), len({n for n in named if n[0] and n[1] in files})}
+    if " of " in summaries[-1].group(2) or int(summaries[-1].group(1)) not in totals:
+        return None
+    return files
+
+
+def _turbo_failures(lines: list) -> Optional[dict]:
+    """`{package: {"dir", "files"}}` of a red turbo run (`dir` None when the log does not name
+    it), or None unless the run is complete: every task ran, and only test tasks failed."""
+    tasks = [m for m in map(_TURBO_TASKS_RE.match, lines) if m]
+    failed = [m for m in map(_TURBO_FAILED_RE.match, lines) if m]
+    if len(tasks) != 1 or len(failed) != 1:
+        return None
+    red = [t.strip().partition("#") for t in failed[0].group(1).split(",")]
+    if int(tasks[0].group(1)) + len(red) != int(tasks[0].group(2)):
+        return None
+    dirs = {m.group(1): m.group(3) for m in map(_TURBO_ERROR_RE.match, lines) if m}
+    output: dict = {}
+    for m in filter(None, map(_TURBO_LINE_RE.match, lines)):
+        output.setdefault((m.group(1), m.group(2)), []).append(m.group(3) or "")
+    out: dict = {}
+    for package, _, task in red:
+        files = _task_failed_files(output.get((package, task), []))
+        if not files:
+            return None
+        out.setdefault(package, {"dir": dirs.get(package), "files": set()})["files"] |= files
+    return out
+
+
 def failed_specs(log: str) -> list:
-    """The spec files a Jest/Vitest log reports as `FAIL <path>`, sorted, de-duplicated."""
-    return sorted({m.group(1) for raw in log.splitlines()
-                   for m in [_FAILED_SPEC_RE.match(_LOG_PREFIX_RE.sub("", _ANSI_RE.sub("", raw)))]
-                   if m})
+    """The spec files a Jest/Vitest log reports as `FAIL <path>`, sorted, de-duplicated. In a
+    turbo log each is `<package>:<path>`, and an incomplete red run names none."""
+    lines = _log_lines(log)
+    if any(_TURBO_LINE_RE.match(l) or _TURBO_TASKS_RE.match(l) for l in lines):
+        return sorted(f"{package}:{path}" for package, t in (_turbo_failures(lines) or {}).items()
+                      for path in t["files"])
+    return sorted({m.group(2) for m in map(_FAILED_SPEC_RE.match, lines) if m})
 
 
 def _red_job_specs(gh, checks: list, workflow: str) -> Optional[set]:
@@ -633,18 +712,86 @@ def _red_job_specs(gh, checks: list, workflow: str) -> Optional[set]:
     return specs
 
 
-def apply_deflakes(gh, checks: list, comments: list, head: Optional[str]) -> list:
-    """`checks` with each failing workflow that has a passing deflake on `head` counted as
-    passing. A `sdlc:deflake` marker for that workflow and head is only the pointer (no
-    fetch without one); its spec list is ignored. The gate re-reads the red jobs' failed
-    specs and needs a successful workflow_dispatch run on `head` whose `deflake: <specs>`
-    title covers all of them. A red job naming no spec keeps the workflow red. Never raises.
+_FIX_MAX_COMMITS = 10
+_CHANGED_PATHS_CAP = 300  # files GitHub's compare API returns
+_SOURCE_RE = re.compile(r"\.(?:ts|tsx|js|jsx|mjs)$")
+_TEST_SUPPORT_RE = re.compile(
+    r"\.(?:it-spec|spec|test)\.|\.d\.ts$|\.config\.|test|mock|fixture|setup|__\w+__", re.IGNORECASE)
+
+
+def _fix_specs(gh, pr: Optional[int], workflow: str, head: str) -> Optional[set]:
+    """The specs that stand for a whole run of `workflow` on `head`, or None. They are the failed
+    files of its last red run, when the PR merges into the integration base and every commit
+    since touches only those files or source of the one app that failed
+    (`pipeline.ci.fixRerunSources`). A merge may bring in only files the workflow does not cover.
+    Anything unproved is None."""
+    globs = PIPELINE["ci"].get("fixRerunSources") or ()
+    if not globs or pr is None:
+        return None
+    base = gh.pr_view(pr, "baseRefName").get("baseRefName")
+    spec = next((w for w in required_workflows(base) if w["workflow"] == workflow), None)
+    if base != base_branch() or base == release_branch() or spec is None:
+        return None
+    touched, sha = set(), head
+    for _ in range(_FIX_MAX_COMMITS):
+        parents = gh.commit_parents(sha)
+        if not parents:
+            return None
+        paths = gh.changed_paths(parents[0], sha)
+        if len(paths) >= _CHANGED_PATHS_CAP:
+            return None
+        if len(parents) == 1:
+            touched.update(paths)
+        elif any(_workflow_covers(spec, p) for p in paths):
+            return None
+        sha = parents[0]
+        checks = gh.commit_checks(sha)
+        if not _carriable(checks, workflow):
+            break
+    else:
+        return None
+    if workflow_check_state(checks, workflow) != "failing":
+        return None
+    failures: dict = {}
+    for check in checks:
+        if check.get("workflow", "") != workflow or not _is_failed_check(check):
+            continue
+        _, job = _check_run_and_job(check)
+        red = _turbo_failures(_log_lines(gh.job_failed_log(job))) if job is not None else None
+        # Two red jobs: one may hide what the other never ran.
+        if not red or failures:
+            return None
+        failures = red
+    if not failures or not all(t["dir"] for t in failures.values()):
+        return None
+    failed = {posixpath.normpath(f"{t['dir']}/{f}") for t in failures.values() for f in t["files"]}
+    app = next(iter(failures.values()))["dir"] + "/" if len(failures) == 1 else None
+
+    def allowed(path: str) -> bool:
+        if not any(_glob_matches(path, g) for g in globs):
+            return False
+        return path in failed or bool(app and path.startswith(app) and _SOURCE_RE.search(path)
+                                      and not _TEST_SUPPORT_RE.search(path))
+    if not touched or not all(map(allowed, touched)):
+        return None
+    return {f"{package}:{f}" for package, t in failures.items() for f in t["files"]}
+
+
+def apply_deflakes(gh, checks: list, comments: list, head: Optional[str],
+                   pr: Optional[int] = None) -> list:
+    """`checks` with each unfinished or failing workflow that has a passing deflake on `head`
+    counted as passing. A `sdlc:deflake` marker for that workflow and head is only the pointer
+    (no fetch without one); its spec list is ignored. The gate re-reads the failed specs from the
+    red jobs on `head`, or for a fix commit from the last red run before it (`_fix_specs`, needs
+    `pr`), and needs a successful workflow_dispatch run on `head` whose `deflake: <specs>` title
+    covers all of them. A red job naming no spec keeps the workflow red. Never raises.
     shortcut: a full rerun of the red run after the deflake is not re-checked; read run
     timestamps if that happens."""
     pointed = {m.group(1) for c in comments or []
                for m in _DEFLAKE_MARKER.finditer(c.get("body") or "")
                if m.group(2) == (head or "").lower()}
-    wanted = [w for w in sorted(pointed) if workflow_check_state(checks, w) == "failing"]
+    wanted = [w for w in sorted(pointed) if workflow_check_state(checks, w) == "failing"
+              or (pr is not None and _carriable(checks, w))]
     if not wanted:
         return checks
     try:
@@ -654,6 +801,11 @@ def apply_deflakes(gh, checks: list, comments: list, head: Optional[str]) -> lis
     out = checks
     for workflow in wanted:
         specs = _red_job_specs(gh, checks, workflow)
+        if not specs and _carriable(checks, workflow):
+            try:
+                specs = _fix_specs(gh, pr, workflow, head)
+            except GhError:
+                specs = None
         if not specs:
             continue
         # A `run-name` replaces a run's `name`, so the workflow file identifies it.
@@ -676,16 +828,31 @@ def _deflake_failed_specs(gh: GitHub, pr_number: int) -> dict:
     """`rerun-checks --failed-only`: per failing workflow, dispatch it on the PR's head branch
     with only the spec files its red jobs failed, and record a `sdlc:deflake` marker on the
     PR. A workflow whose failure names no spec file (setup, build) is `not_deflakable`; one
-    whose red jobs were all cancelled gets its runs re-run whole instead (`rerun`)."""
+    whose red jobs were all cancelled gets its runs re-run whole instead (`rerun`). A fix commit
+    that needs only the last red run's failed specs (`_fix_specs`) gets those."""
     view = gh.pr_view(pr_number, "headRefOid,headRefName,baseRefName")
     head, ref = view.get("headRefOid"), view.get("headRefName")
     # Only a required workflow is ever re-run whole: a cancelled deploy on the head SHA is not.
     required = {w["workflow"] for w in required_workflows(view.get("baseRefName"))}
     specs, unparsed, cancelled, failed_bucket = {}, set(), {}, set()
-    for check in gh.pr_checks(pr_number):
+    checks = gh.pr_checks(pr_number)
+    fixes = set()
+    for workflow in sorted(required):
+        mine = [c for c in checks if c.get("workflow", "") == workflow]
+        if mine and _carriable(mine, workflow):
+            try:
+                fix = _fix_specs(gh, pr_number, workflow, head)
+            except GhError:
+                fix = None
+            if fix:
+                fixes.add(workflow)
+                specs[workflow] = fix
+    for check in checks:
         if not _is_failed_check(check):
             continue
         workflow = check.get("workflow") or check.get("name") or "?"
+        if workflow in fixes:
+            continue
         run, job = _check_run_and_job(check)
         if check.get("bucket") == "cancel":
             # A cancelled job's log names no spec: re-run its whole run instead.
@@ -817,7 +984,8 @@ def cmd_merge_pr(gh: GitHub, pr_number: int, issue: int, repo_path: str = ".",
     # merge fail, never land a commit whose checks were not the ones read below.
     view = gh.pr_view(pr_number, "comments,headRefOid")
     head = view.get("headRefOid")
-    checks = apply_deflakes(gh, effective_checks(gh, pr_number), view.get("comments", []), head)
+    checks = apply_deflakes(gh, effective_checks(gh, pr_number), view.get("comments", []), head,
+                            pr_number)
     files = gh.pr_files(pr_number)
     # `base` (integration_base) is the PR's base branch -- no extra field fetch needed.
     status, missing = merge_gate_status(files, checks, view.get("comments", []), head, base,
