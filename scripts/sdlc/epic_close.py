@@ -155,7 +155,8 @@ def _epic_suite_evidence(gh, branch: str, children: list, epic_files: list,
         # A reconcile merge whose incoming files miss a suite's paths keeps that suite's
         # earlier pass (merge-pr's carry rule), so an independent main never re-requires CI.
         checks = effective_checks(gh, epic_pr) if carry_forward else gh.pr_checks(epic_pr)
-        checks = apply_deflakes(gh, checks, view.get("comments", []), view.get("headRefOid"))
+        checks = apply_deflakes(gh, checks, view.get("comments", []), view.get("headRefOid"),
+                                epic_pr)
     chain = None
     suites, unattested, awaiting, missing, breaks, carried = {}, [], [], [], {}, set()
     for spec in required_workflows(base):
@@ -687,7 +688,7 @@ def cmd_land_epic(gh: GitHub, epic: int, repo_path: str = ".",
                           f"#{pr_number}'s CI, then re-run land-epic"}
     view = gh.pr_view(pr_number, "comments,headRefOid")
     comments, head = view.get("comments", []), view.get("headRefOid")
-    checks = apply_deflakes(gh, effective_checks(gh, pr_number), comments, head)
+    checks = apply_deflakes(gh, effective_checks(gh, pr_number), comments, head, pr_number)
     missing = missing_required_workflows(gh.pr_files(pr_number), checks, comments, head, base)
     if missing:
         return {"epic": epic, "landed": False, "pr": pr_number, "checks": "missing-checks",
@@ -1102,7 +1103,7 @@ def _initiative_pr_evidence(gh: GitHub, initiative_issue: dict, pr: int) -> dict
     view = gh.pr_view(pr, "comments,headRefOid")
     head = view.get("headRefOid")
     comments = view.get("comments", [])
-    checks = apply_deflakes(gh, gh.pr_checks(pr), comments, head)
+    checks = apply_deflakes(gh, gh.pr_checks(pr), comments, head, pr)
     files = gh.pr_files(pr)
     status, missing = merge_gate_status(files, checks, comments, head, base_branch())
     attested = local_ci_suites_attested(comments, head)

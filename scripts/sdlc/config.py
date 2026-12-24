@@ -219,7 +219,9 @@ _PIPELINE_DEFAULTS = {
     # is flagged `infra_suspect`: the runner broke, not the code -- fix it, `rerun-checks`.
     # `carryChecksAcrossSync`: a required workflow's pass on the head before a sync merge
     # stands for the synced head when the merged-in delta misses its paths.
-    "ci": {"carryChecksAcrossSync": True, "infraFailurePatterns": [
+    # `fixRerunSources`: globs of app source; a fix commit inside them needs only the last red
+    # run's failed specs (empty = every push needs a whole run).
+    "ci": {"carryChecksAcrossSync": True, "fixRerunSources": [], "infraFailurePatterns": [
         "No space left on device", "ENOSPC", "Cannot connect to the Docker daemon",
         "docker daemon not running", "Is the docker daemon running",
         "The runner has received a shutdown signal", "lost communication with the server",
